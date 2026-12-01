@@ -13,18 +13,27 @@
 
 <div class="card flush">
   <div style="padding:16px 18px 10px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
-    <h2 style="margin:0">Disponibilité sur 14 jours</h2>
+    <div><h2 style="margin:0">Disponibilité du {{ planning.first|date }} au {{ planning.last|date }}</h2>
+      <div class="actions" style="margin-top:8px">
+        <a class="btn small" href="/locations?f={{ f }}&debut={{ planning.prev }}" aria-label="14 jours plus tôt">← 14 jours</a>
+        <a class="btn small {{ 'primary' if not planning.is_today }}" href="/locations?f={{ f }}">Aujourd'hui</a>
+        <a class="btn small" href="/locations?f={{ f }}&debut={{ planning.next }}" aria-label="14 jours plus tard">14 jours →</a>
+        <form method="get" action="/locations" class="actions" style="gap:6px">
+          <input type="hidden" name="f" value="{{ f }}">
+          <input type="date" name="debut" value="{{ planning.first }}" aria-label="Afficher à partir du" style="padding:4px 8px;width:auto">
+          <button class="btn small">Afficher</button></form>
+      </div></div>
     <div class="legend" style="margin:0"><span><i style="background:var(--series-1)"></i>Getaround</span><span><i style="background:var(--series-2)"></i>Direct</span></div>
   </div>
   <div class="scroll"><div class="plan">
-    <div class="row"><div></div><div class="days">{% for day in planning.days %}<div class="{{ 'we' if day.weekday() >= 5 }}">{% if loop.first %}<b>Auj.</b>{% else %}{{ day.strftime("%d/%m") }}{% endif %}</div>{% endfor %}</div></div>
+    <div class="row"><div></div><div class="days">{% for day in planning.days %}<div class="{{ 'we' if day.weekday() >= 5 }}">{% if day.date() == planning.today %}<b>Auj.</b>{% else %}{{ day.strftime("%d/%m") }}{% endif %}</div>{% endfor %}</div></div>
     {% for row in planning.rows %}
     <div class="row">
       <div class="name">{{ row.vehicle.name }}<small class="muted">{{ row.vehicle.plate }}</small></div>
       <div class="track">
         {% for x in row.bars %}<a class="bar {{ x.b.source }}" href="/locations/{{ x.b.id }}" style="left:{{ x.left }}%;width:{{ x.width }}%"
           data-tip="{{ x.b.reference }}&#10;{{ x.b.starts_at|dt }} → {{ x.b.ends_at|dt }}{% if x.b.renter_label %}&#10;{{ x.b.renter_label }}{% endif %}">{{ x.b.renter_label or x.b.reference }}</a>{% endfor %}
-        <div class="nowline" style="left:{{ planning.now }}%"></div>
+        {% if planning.now is not none %}<div class="nowline" style="left:{{ planning.now }}%"></div>{% endif %}
       </div>
     </div>
     {% else %}<div class="empty"><b>Aucun véhicule actif</b><a href="/vehicules/nouveau">Ajouter un véhicule</a></div>{% endfor %}
@@ -32,7 +41,7 @@
 </div>
 
 <div class="head" style="margin:22px 0 12px">
-  <div class="tabs">{% for key, label in [("actives", "À venir et en cours"), ("direct", "Directes"), ("getaround", "Getaround"), ("toutes", "Toutes")] %}<a class="{{ 'on' if f == key }}" href="/locations?f={{ key }}">{{ label }}</a>{% endfor %}</div>
+  <div class="tabs">{% for key, label in [("actives", "À venir et en cours"), ("direct", "Directes"), ("getaround", "Getaround"), ("toutes", "Toutes")] %}<a class="{{ 'on' if f == key }}" href="/locations?f={{ key }}{{ '&debut=' ~ planning.first if not planning.is_today }}">{{ label }}</a>{% endfor %}</div>
 </div>
 <div class="card flush"><div class="scroll">
   {% if bookings %}

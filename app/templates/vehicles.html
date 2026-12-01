@@ -11,7 +11,7 @@
       <span class="mono">{{ v.plate }}</span></div>
     <dl class="kv" style="margin-top:12px">
       <dt>Tarif direct</dt><dd class="num">{{ v.daily_rate|eur }} HT / jour</dd>
-      <dt>Coûts fixes</dt><dd class="num">{{ v.monthly_cost|eur }} / mois</dd>
+      <dt>Charges fixes</dt><dd class="num">{{ v.fixed_monthly|eur }} / mois{% if v.costs %} <small class="muted">· {{ v.costs|length }} ligne(s)</small>{% endif %}</dd>
       <dt>Getaround</dt><dd>{% if v.getaround_car_id %}<span class="badge blue">relié</span>{% else %}<span class="badge gray">non relié</span>{% endif %}
         {% if not v.active %}<span class="badge red">inactif</span>{% endif %}</dd></dl>
   </a>{% endfor %}

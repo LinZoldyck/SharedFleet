@@ -24,8 +24,60 @@
     {{ field("fuel_price", "Prix du litre TTC (€)", v.fuel_price or "", placeholder="1,85", attrs='inputmode="decimal"', help="Sert à calculer ce que le client paie s'il rend moins de carburant, ou ce qui lui est remboursé s'il en rend plus. Laissez vide pour n'indiquer que l'écart de niveau.") }}
   </div>
   <h2 style="margin-top:8px">Rentabilité</h2>
-  {{ field("monthly_cost", "Coûts fixes mensuels HT (€)", v.monthly_cost, help="Loyer ou amortissement, assurance, boîtier, parking… Utilisé pour la marge du tableau de bord.", attrs='inputmode="decimal"') }}
+  {{ field("monthly_cost", "Coûts fixes non détaillés, HT par mois (€)", v.monthly_cost or "", placeholder="0", help="Montant global, s'ajoute aux charges fixes détaillées ci-dessous. Une fois vos charges détaillées, remettez-le à 0 pour ne pas les compter deux fois.", attrs='inputmode="decimal"') }}
   <label class="check field"><input type="checkbox" name="active" {{ 'checked' if v.active or not v.id }}> Véhicule actif (proposé à la location et compté dans le tableau de bord)</label>
   {% if user.role != "viewer" %}<div class="actions"><button class="btn primary">Enregistrer</button><a class="btn" href="/vehicules">Annuler</a></div>{% endif %}
 </form>
+
+{% if v.id %}
+<div class="card flush" id="charges" style="max-width:980px">
+  <div style="padding:18px 18px 8px;display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap">
+    <div><h2 style="margin:0">Charges fixes</h2>
+      <small class="muted">Comptées dans la marge du pilotage, au prorata des jours où elles courent. Montants HT.</small></div>
+    <div class="kpi" style="text-align:right"><div class="label">Total actuel</div><div class="value" style="font-size:1.3rem">{{ v.fixed_monthly|eur }} <small class="muted" style="font-size:.8rem;font-weight:400">/ mois</small></div></div>
+  </div>
+  {% if v.costs %}
+  <div class="scroll"><table>
+    <thead><tr><th>Charge</th><th class="r">Montant</th><th class="r">Soit par mois</th><th>Période de validité</th><th></th></tr></thead>
+    <tbody>{% for c in v.costs %}
+      {% set expired = c.ends_on and c.ends_on < now().date() %}
+      <tr {% if expired %}style="opacity:.55"{% endif %}>
+        <td><b>{{ c.category }}</b>{% if c.label %}<br><small class="muted">{{ c.label }}</small>{% endif %}</td>
+        <td class="r num" style="white-space:nowrap">{{ c.amount|eur }} <small class="muted">{{ periods[c.period] }}</small></td>
+        <td class="r num" style="white-space:nowrap"><b>{{ c.monthly|eur }}</b></td>
+        <td><small>{% if c.starts_on or c.ends_on %}{{ "du " ~ c.starts_on|date if c.starts_on else "depuis toujours" }}{{ " au " ~ c.ends_on|date if c.ends_on else ", sans fin" }}{% else %}Sans limite{% endif %}{% if expired %} · <b>terminée</b>{% endif %}</small></td>
+        <td class="r" style="white-space:nowrap">{% if user.role != "viewer" %}
+          <details class="cost-edit"><summary class="btn small">Modifier</summary>
+            <form method="post" action="/vehicules/{{ v.id }}/charges/{{ c.id }}" class="card" style="position:absolute;right:16px;z-index:5;width:min(560px,90vw);text-align:left;margin-top:6px">
+              <div class="grid g2" style="margin-bottom:0">
+                <div class="field"><label>Type</label><select name="category">{% for group, types in cost_types.items() %}<optgroup label="{{ group }}">{% for t in types %}<option {{ 'selected' if t == c.category }}>{{ t }}</option>{% endfor %}</optgroup>{% endfor %}</select></div>
+                <div class="field"><label>Précision</label><input type="text" name="label" value="{{ c.label }}"></div>
+                <div class="field"><label>Montant HT (€)</label><input type="text" name="amount" value="{{ '%g'|format(c.amount) }}" inputmode="decimal"></div>
+                <div class="field"><label>Périodicité</label><select name="period">{% for key, label in periods.items() %}<option value="{{ key }}" {{ 'selected' if key == c.period }}>{{ label }}</option>{% endfor %}</select></div>
+                <div class="field"><label>Début</label><input type="date" name="starts_on" value="{{ c.starts_on or '' }}"></div>
+                <div class="field"><label>Fin</label><input type="date" name="ends_on" value="{{ c.ends_on or '' }}"></div>
+              </div>
+              <button class="btn primary small">Enregistrer</button>
+            </form></details>
+          <form method="post" action="/vehicules/{{ v.id }}/charges/{{ c.id }}/supprimer" style="display:inline" data-confirm="Supprimer la charge « {{ c.category }} » ?"><button class="btn small danger" aria-label="Supprimer {{ c.category }}">Supprimer</button></form>
+        {% endif %}</td>
+      </tr>{% endfor %}
+      {% if v.monthly_cost %}<tr><td><b>Coûts fixes non détaillés</b><br><small class="muted">Montant global saisi plus haut</small></td><td></td><td class="r num"><b>{{ v.monthly_cost|eur }}</b></td><td></td><td></td></tr>{% endif %}
+    </tbody>
+  </table></div>
+  {% else %}<p class="muted" style="padding:0 18px">Aucune charge détaillée pour l'instant.</p>{% endif %}
+  {% if user.role != "viewer" %}
+  <form method="post" action="/vehicules/{{ v.id }}/charges" class="inline" style="padding:14px 18px 18px;border-top:1px solid var(--line)">
+    <div style="flex:2;min-width:220px"><label for="nc_cat">Type de charge</label><select id="nc_cat" name="category" required>
+      {% for group, types in cost_types.items() %}<optgroup label="{{ group }}">{% for t in types %}<option>{{ t }}</option>{% endfor %}</optgroup>{% endfor %}</select></div>
+    <div style="flex:2"><label for="nc_label">Précision <span class="opt">(facultatif)</span></label><input type="text" id="nc_label" name="label" placeholder="Assureur, n° de contrat…"></div>
+    <div><label for="nc_amount">Montant HT (€)</label><input type="text" id="nc_amount" name="amount" inputmode="decimal" required></div>
+    <div><label for="nc_period">Périodicité</label><select id="nc_period" name="period">{% for key, label in periods.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></div>
+    <div><label for="nc_start">Début <span class="opt">(facultatif)</span></label><input type="date" id="nc_start" name="starts_on"></div>
+    <div><label for="nc_end">Fin <span class="opt">(facultatif)</span></label><input type="date" id="nc_end" name="ends_on"></div>
+    <button class="btn primary">Ajouter</button>
+  </form>
+  {% endif %}
+</div>
+{% endif %}
 {% endblock %}

@@ -3,8 +3,9 @@ from fastapi import APIRouter, Depends, Form, Request
 from sqlalchemy.orm import Session
 
 from ..db import get_db
-from ..models import Booking, Customer, Expense, User, Vehicle
+from ..models import Booking, Customer, Expense, User, Vehicle, VehicleCost
 from ..security import current_user, manager
+from ..services import fixed_costs
 from ..timeutil import now
 from ..web import flash, owned, redirect, render, to_date, to_float, to_int
 
@@ -40,7 +41,62 @@ def vehicle_new(request: Request, user: User = Depends(manager)):
 
 @router.get("/vehicules/{vid}")
 def vehicle_edit(vid: int, request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    return render(request, "vehicle_form.html", v=owned(db, Vehicle, vid, user))
+    return render(request, "vehicle_form.html", v=owned(db, Vehicle, vid, user), cost_types=fixed_costs.TYPES,
+                  periods=fixed_costs.PERIODS)
+
+
+def _cost_values(request: Request, category: str, amount: str, period: str, starts_on: str, ends_on: str):
+    """Valide une ligne de charge fixe ; retourne None (et un message) si elle est incorrecte."""
+    value, start, end = to_float(amount, -1), fixed_costs.parse_date(starts_on), fixed_costs.parse_date(ends_on)
+    if category not in fixed_costs.ALL_TYPES or period not in fixed_costs.PERIODS:
+        flash(request, "Type ou périodicité inconnu.", "error")
+    elif value < 0:
+        flash(request, "Indiquez un montant positif.", "error")
+    elif start and end and end < start:
+        flash(request, "La date de fin doit être après la date de début.", "error")
+    else:
+        return {"category": category, "amount": value, "period": period, "starts_on": start, "ends_on": end}
+    return None
+
+
+@router.post("/vehicules/{vid}/charges")
+def cost_add(vid: int, request: Request, category: str = Form(), amount: str = Form(), period: str = Form("month"),
+             label: str = Form(""), starts_on: str = Form(""), ends_on: str = Form(""), user: User = Depends(manager),
+             db: Session = Depends(get_db)):
+    v = owned(db, Vehicle, vid, user)
+    values = _cost_values(request, category, amount, period, starts_on, ends_on)
+    if values:
+        db.add(VehicleCost(org_id=user.org_id, vehicle_id=v.id, label=label.strip()[:200], **values))
+        db.commit()
+        flash(request, f"Charge « {category} » ajoutée à {v.name}.")
+    return redirect(f"/vehicules/{vid}#charges")
+
+
+@router.post("/vehicules/{vid}/charges/{cid}")
+def cost_update(vid: int, cid: int, request: Request, category: str = Form(), amount: str = Form(),
+                period: str = Form("month"), label: str = Form(""), starts_on: str = Form(""), ends_on: str = Form(""),
+                user: User = Depends(manager), db: Session = Depends(get_db)):
+    c = owned(db, VehicleCost, cid, user)
+    if c.vehicle_id != vid:
+        return redirect(f"/vehicules/{vid}#charges")
+    values = _cost_values(request, category, amount, period, starts_on, ends_on)
+    if values:
+        for key, value in values.items():
+            setattr(c, key, value)
+        c.label = label.strip()[:200]
+        db.commit()
+        flash(request, "Charge mise à jour.")
+    return redirect(f"/vehicules/{vid}#charges")
+
+
+@router.post("/vehicules/{vid}/charges/{cid}/supprimer")
+def cost_delete(vid: int, cid: int, request: Request, user: User = Depends(manager), db: Session = Depends(get_db)):
+    c = owned(db, VehicleCost, cid, user)
+    if c.vehicle_id == vid:
+        db.delete(c)
+        db.commit()
+        flash(request, "Charge supprimée.")
+    return redirect(f"/vehicules/{vid}#charges")
 
 
 @router.post("/vehicules/{vid}")

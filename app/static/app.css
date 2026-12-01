@@ -184,3 +184,11 @@ input[type=range] { width: 100%; accent-color: var(--accent); }
 .photo-cap { display: block; color: inherit; text-decoration: none; }
 .photo-cap span { display: block; font-size: .74rem; color: var(--muted); margin-top: 3px; line-height: 1.2; }
 .photo-cap:hover { text-decoration: none; }
+.share { color: var(--muted); font-weight: 400; font-size: .76rem; }
+tfoot td { border-top: 2px solid var(--line); background: #fafbfd; }
+details.cost-edit { display: inline-block; }
+details.cost-edit > summary { list-style: none; }
+details.cost-edit > summary::-webkit-details-marker { display: none; }
+table.breakdown td { padding: 6px 0; border-bottom: 1px solid var(--line); font-size: .9rem; }
+table.breakdown td.r { white-space: nowrap; padding-left: 12px; }
+table.breakdown tr.total td { border-bottom: 0; border-top: 2px solid var(--line); }

@@ -17,9 +17,12 @@ router = APIRouter()
 PLANNING_DAYS = 14
 
 
-def _planning(db: Session, org_id: int, vehicles: list[Vehicle]) -> dict:
-    """Bandeau de disponibilité sur 14 jours : position (en %) de chaque location sur la ligne du véhicule."""
-    start = datetime.combine(now().date(), datetime.min.time())
+def _planning(db: Session, org_id: int, vehicles: list[Vehicle], first_day=None) -> dict:
+    """Bandeau de disponibilité sur 14 jours à partir de `first_day` (aujourd'hui par défaut), passé compris :
+    position (en %) de chaque location sur la ligne du véhicule."""
+    today = now().date()
+    first_day = first_day or today
+    start = datetime.combine(first_day, datetime.min.time())
     end = start + timedelta(days=PLANNING_DAYS)
     total = (end - start).total_seconds()
     rows = []
@@ -29,12 +32,17 @@ def _planning(db: Session, org_id: int, vehicles: list[Vehicle]) -> dict:
                  "width": 100 * ((min(b.ends_at, end) - max(b.starts_at, start)).total_seconds()) / total}
                 for b in sorted(found, key=lambda b: b.starts_at)]
         rows.append({"vehicle": v, "bars": bars})
-    return {"rows": rows, "days": [start + timedelta(days=i) for i in range(PLANNING_DAYS)],
-            "now": 100 * (now() - start).total_seconds() / total}
+    position = 100 * (now() - start).total_seconds() / total
+    return {"rows": rows, "days": [start + timedelta(days=i) for i in range(PLANNING_DAYS)], "today": today,
+            "now": position if 0 <= position <= 100 else None, "first": first_day,
+            "last": first_day + timedelta(days=PLANNING_DAYS - 1),
+            "prev": first_day - timedelta(days=PLANNING_DAYS), "next": first_day + timedelta(days=PLANNING_DAYS),
+            "is_today": first_day == today}
 
 
 @router.get("/locations")
-def list_bookings(request: Request, f: str = "actives", user: User = Depends(current_user), db: Session = Depends(get_db)):
+def list_bookings(request: Request, f: str = "actives", debut: str = "", user: User = Depends(current_user),
+                  db: Session = Depends(get_db)):
     q = db.query(Booking).filter_by(org_id=user.org_id)
     if f == "actives":  # d'après les dates : une location passée n'est plus « à venir », même sans état des lieux
         q = q.filter(Booking.status != "cancelled", Booking.ends_at >= now()).order_by(Booking.starts_at)
@@ -43,7 +51,9 @@ def list_bookings(request: Request, f: str = "actives", user: User = Depends(cur
     else:
         q = q.order_by(Booking.starts_at.desc())
     vehicles = db.query(Vehicle).filter_by(org_id=user.org_id, active=True).order_by(Vehicle.name).all()
-    return render(request, "bookings.html", bookings=q.limit(200).all(), f=f, planning=_planning(db, user.org_id, vehicles))
+    first_day = to_datetime(debut + "T00:00").date() if to_datetime(debut + "T00:00") else None
+    return render(request, "bookings.html", bookings=q.limit(200).all(), f=f,
+                  planning=_planning(db, user.org_id, vehicles, first_day))
 
 
 @router.get("/locations/nouvelle")

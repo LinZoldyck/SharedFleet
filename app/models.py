@@ -59,9 +59,38 @@ class Vehicle(Base):
     active: Mapped[bool] = mapped_column(default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
 
+    costs: Mapped[list["VehicleCost"]] = relationship(order_by="VehicleCost.category", cascade="all, delete-orphan")
+
     @property
     def label(self) -> str:
         return f"{self.name} · {self.plate}"
+
+    @property
+    def fixed_monthly(self) -> float:
+        """Total mensuel des charges fixes en cours (lignes détaillées + ancien montant global non détaillé)."""
+        today = now().date()
+        current = [c for c in self.costs if (not c.starts_on or c.starts_on <= today) and (not c.ends_on or c.ends_on >= today)]
+        return round(sum(c.monthly for c in current) + (self.monthly_cost or 0), 2)
+
+
+class VehicleCost(Base):
+    """Charge fixe d'un véhicule (assurance, loyer, stationnement…), saisie avec sa périodicité."""
+
+    __tablename__ = "vehicle_costs"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    org_id: Mapped[int] = mapped_column(ForeignKey("organizations.id"), index=True)
+    vehicle_id: Mapped[int] = mapped_column(ForeignKey("vehicles.id"), index=True)
+    category: Mapped[str] = mapped_column(String(60))  # voir services/fixed_costs.TYPES
+    label: Mapped[str] = mapped_column(String(200), default="")  # précision libre : assureur, n° de contrat…
+    amount: Mapped[float] = mapped_column(Float)  # HT, par période
+    period: Mapped[str] = mapped_column(String(10), default="month")  # month | quarter | year
+    starts_on: Mapped[Optional[date]] = mapped_column(Date)  # vide = depuis l'ajout du véhicule
+    ends_on: Mapped[Optional[date]] = mapped_column(Date)  # vide = sans fin (inclus)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+
+    @property
+    def monthly(self) -> float:
+        return self.amount / {"month": 1, "quarter": 3, "year": 12}.get(self.period, 1)
 
 
 class Customer(Base):

@@ -15,7 +15,7 @@ messagerie, contraventions, facturation et tableau de bord. Conçue pour tourner
 | Contraventions | Avis déposés dans un dossier (ou depuis le navigateur) → lecture → rapprochement avec la location Getaround ou directe et son conducteur. |
 | Désignation du conducteur | Extension Chrome qui remplit les champs à chaque étape ; captcha et validation restent manuels. FPS traités à part (paiement + refacturation). |
 | Factures | Pennylane (API v2) ou PDF local. Architecture à « fournisseurs » pour brancher d'autres outils. |
-| Pilotage | CA par canal, coûts fixes et variables, marge, taux d'occupation, rentabilité par véhicule, planning 14 jours. |
+| Pilotage | CA par canal, coûts fixes (détaillés par véhicule : loyer, assurance, stationnement, boîtier, provisions…) et variables, marge, taux d'occupation, rentabilité par véhicule avec la part de chacun dans le total, répartition des coûts en %, planning 14 jours navigable dans le passé et le futur. |
 
 ## Installation sur le Raspberry Pi
 
@@ -67,7 +67,9 @@ copie datée et cohérente ; planifiez-le avec cron.
 
 ## Mise en route (dans l'ordre)
 
-1. **Véhicules** — nom, plaque, code du Master Lock, tarif journalier, coûts fixes mensuels.
+1. **Véhicules** — nom, plaque, code du Master Lock, tarif journalier, puis ses **charges fixes** une par une
+   (type, montant, mensuel / trimestriel / annuel, dates de début et de fin). Elles sont comptées au prorata des
+   jours où elles courent ; le champ « coûts fixes non détaillés » reste disponible pour un montant global.
 2. **Réglages → Société** — identité, **logo**, conditions générales de votre contrat.
 3. **Réglages → Envoi du code d'accès** — choisissez SMS, e-mail ou les deux.
    - **SMS** : Twilio ou une passerelle HTTP. En mode « test », le SMS est seulement écrit dans le journal.

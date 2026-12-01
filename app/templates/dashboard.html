@@ -11,6 +11,7 @@
 {%- if h > 0.2 %}<path d="M{{ x }},{{ y }} V{{ y + h - r }} Q{{ x }},{{ y + h }} {{ x + r }},{{ y + h }} H{{ x + w - r }} Q{{ x + w }},{{ y + h }} {{ x + w }},{{ y + h - r }} V{{ y }} Z" fill="{{ fill }}"/>{% endif -%}
 {%- endmacro %}
 
+{% macro pct(value) -%}{{ "—" if value is none else ("%.0f"|format(value) ~ " %") }}{%- endmacro %}
 {% block content %}
 <div class="head">
   <div><h1>Pilotage</h1><div class="sub">Du {{ d.start|date }} au {{ d.end|date }} · montants hors taxes</div></div>
@@ -29,7 +30,7 @@
   <div class="card kpi"><div class="label">Chiffre d'affaires</div><div class="value">{{ d.revenue|eur(0) }}</div>
     <div class="hint">{{ d.bookings_count }} location(s) · {{ "%.0f"|format(d.direct_share) }} % en direct</div></div>
   <div class="card kpi"><div class="label">Coûts</div><div class="value">{{ d.costs|eur(0) }}</div>
-    <div class="hint">{{ d.fixed_costs|eur(0) }} fixes · {{ d.variable_costs|eur(0) }} variables</div></div>
+    <div class="hint">{{ d.fixed_costs|eur(0) }} fixes · {{ d.variable_costs|eur(0) }} variables{% if d.costs_share_of_revenue is not none %} · {{ pct(d.costs_share_of_revenue) }} du CA{% endif %}</div></div>
   <div class="card kpi"><div class="label">Marge</div><div class="value {{ 'neg' if d.margin < 0 }}">{{ d.margin|eur(0) }}</div>
     <div class="hint">{% if d.revenue %}{{ "%.0f"|format(d.margin_rate) }} % du chiffre d'affaires{% else %}Pas encore de revenu{% endif %}</div></div>
   <div class="card kpi"><div class="label">Taux d'occupation</div><div class="value">{{ "%.0f"|format(d.occupancy) }} %</div>
@@ -86,19 +87,27 @@
   </table></div>
 </details>
 
-<div class="grid g21">
-  <div class="card flush">
-    <div style="padding:18px 18px 6px"><h2 style="margin:0">Rentabilité par véhicule</h2></div>
+<div class="card flush">
+    <div style="padding:18px 18px 6px"><h2 style="margin:0">Rentabilité par véhicule</h2>
+      <small class="muted">Sous chaque montant : la part du véhicule dans le total de la flotte.</small></div>
     <div class="scroll"><table>
-      <thead><tr><th>Véhicule</th><th style="min-width:150px">Occupation</th><th class="r">Locations</th><th class="r">Revenus</th><th class="r">Coûts</th><th class="r">Marge</th></tr></thead>
+      <thead><tr><th>Véhicule</th><th style="min-width:150px">Occupation</th><th class="r">Locations</th><th class="r">CA</th><th class="r">Coûts</th><th class="r">Marge</th></tr></thead>
       <tbody>{% for x in d.per_vehicle %}
         <tr class="link" data-href="/vehicules/{{ x.vehicle.id }}"><td><b>{{ x.vehicle.name }}</b><br><small>{{ x.vehicle.plate }}</small></td>
           <td><div class="meter" title="{{ '%.0f'|format(x.occupancy) }} %"><span style="width:{{ x.occupancy }}%"></span></div><small class="num">{{ "%.0f"|format(x.occupancy) }} %</small></td>
-          <td class="r num">{{ x.count }}</td><td class="r num {{ 'neg' if x.revenue < 0 }}">{{ x.revenue|eur(0) }}</td><td class="r num">{{ x.costs|eur(0) }}</td>
-          <td class="r num {{ 'neg' if x.margin < 0 }}"><b>{{ x.margin|eur(0) }}</b></td></tr>{% endfor %}
+          <td class="r num">{{ x.count }}</td>
+          {% for key in ("revenue", "costs", "margin") %}
+          <td class="r num {{ 'neg' if x[key] < 0 and key != 'costs' }}" style="white-space:nowrap">{% if key == "margin" %}<b>{{ x[key]|eur(0) }}</b>{% else %}{{ x[key]|eur(0) }}{% endif %}
+            <br><small class="share" title="Part du total de la flotte">{{ pct(x.share[key]) }}</small></td>{% endfor %}</tr>{% endfor %}
       </tbody>
+      {% if d.per_vehicle|length > 1 %}<tfoot><tr><td><b>Total flotte</b></td><td></td><td class="r num">{{ d.per_vehicle|sum(attribute="count") }}</td>
+        <td class="r num" style="white-space:nowrap"><b>{{ d.fleet.revenue|eur(0) }}</b><br><small class="share">100 %</small></td>
+        <td class="r num" style="white-space:nowrap"><b>{{ d.fleet.costs|eur(0) }}</b><br><small class="share">{{ pct(d.costs_share_of_revenue) }} du CA</small></td>
+        <td class="r num {{ 'neg' if d.fleet.margin < 0 }}" style="white-space:nowrap"><b>{{ d.fleet.margin|eur(0) }}</b><br><small class="share">{{ pct(d.fleet.margin_rate) }} du CA</small></td></tr></tfoot>{% endif %}
     </table></div>
-  </div>
+</div>
+
+<div class="grid g2">
   <div class="card">
     <h2>Prochaines locations</h2>
     {% for b in d.upcoming %}
@@ -109,7 +118,10 @@
     {% else %}<div class="empty"><b>Aucune location à venir</b>Les véhicules sont tous disponibles.</div>{% endfor %}
     {% if d.costs_by_category %}
     <h2 style="margin-top:18px">Répartition des coûts</h2>
-    <dl class="kv">{% for cat, amount in d.costs_by_category|dictsort(by="value", reverse=true) %}<dt>{{ cat }}</dt><dd class="num" style="text-align:right">{{ amount|eur(0) }}</dd>{% endfor %}</dl>
+    <table class="breakdown">{% for cat, amount in d.costs_by_category|dictsort(by="value", reverse=true) %}
+      <tr><td>{{ cat }}</td><td class="r num">{{ amount|eur(0) }}</td><td class="r share">{{ pct(100 * amount / d.costs if d.costs > 0 else none) }}</td></tr>{% endfor %}
+      <tr class="total"><td><b>Total des coûts</b></td><td class="r num"><b>{{ d.costs|eur(0) }}</b></td><td class="r share">100 %</td></tr>
+    </table>
     {% endif %}
   </div>
 </div>

@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from ..models import Booking, Expense, Fine, Message, Vehicle
 from ..timeutil import now
+from . import fixed_costs
 
 MONTHS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."]
 PERIODS = {"mois": "Ce mois-ci", "precedent": "Mois dernier", "annee": "12 derniers mois"}
@@ -30,13 +31,13 @@ def _overlap_hours(b: Booking, start: datetime, end: datetime) -> float:
 
 
 def _fixed_costs(vehicles: list[Vehicle], start: datetime, end: datetime) -> float:
-    """Coûts fixes mensuels au prorata des jours de la période (à partir de l'ajout du véhicule)."""
-    total = 0.0
-    for v in vehicles:
-        begin = max(start, datetime.combine(v.created_at.date(), datetime.min.time()))
-        days = max(0, (end - begin).days)
-        total += v.monthly_cost * days / 30.4375
-    return total
+    """Charges fixes au prorata des jours de la période (voir services/fixed_costs)."""
+    return fixed_costs.total(vehicles, start, end)
+
+
+def share(value: float, total: float) -> float | None:
+    """Pourcentage de `value` dans `total` ; None si le total n'est pas strictement positif."""
+    return 100 * value / total if total > 0 else None
 
 
 def compute(db: Session, org_id: int, period: str = "mois") -> dict:
@@ -59,8 +60,8 @@ def compute(db: Session, org_id: int, period: str = "mois") -> dict:
     by_category: dict[str, float] = {}
     for e in expenses:
         by_category[e.category] = by_category.get(e.category, 0) + e.amount
-    if fixed:
-        by_category["Coûts fixes"] = fixed
+    for category, amount in fixed_costs.breakdown(vehicles, start, elapsed_end).items():
+        by_category[f"{category} (fixe)"] = by_category.get(f"{category} (fixe)", 0) + amount
 
     span_hours = max(1.0, (elapsed_end - start).total_seconds() / 3600)
     per_vehicle = []
@@ -73,6 +74,12 @@ def compute(db: Session, org_id: int, period: str = "mois") -> dict:
                             "costs": cost, "margin": rev - cost,
                             "count": sum(1 for b in mine if start <= b.starts_at < end)})
     occupancy = sum(x["occupancy"] for x in per_vehicle) / len(per_vehicle) if per_vehicle else 0.0
+    # Part de chaque véhicule dans le total de la flotte (CA, coûts, marge). Sans total positif, une part n'a pas de
+    # sens (division par zéro, ou marge totale négative) : elle vaut None et s'affiche « — ».
+    fleet = {key: sum(x[key] for x in per_vehicle) for key in ("revenue", "costs", "margin")}
+    for x in per_vehicle:
+        x["share"] = {key: share(x[key], fleet[key]) for key in fleet}
+    fleet["margin_rate"] = share(fleet["margin"], fleet["revenue"])
     rented_days = sum(_overlap_hours(b, start, elapsed_end) for b in bookings) / 24
 
     # Série mensuelle sur 12 mois (pour les graphiques)
@@ -99,7 +106,8 @@ def compute(db: Session, org_id: int, period: str = "mois") -> dict:
         "margin_rate": 100 * (total_revenue - costs) / total_revenue if total_revenue else 0,
         "occupancy": occupancy, "bookings_count": len(in_period),
         "revenue_per_rented_day": total_revenue / rented_days if rented_days >= 0.5 else 0,
-        "per_vehicle": per_vehicle, "months": months, "upcoming": upcoming,
+        "per_vehicle": per_vehicle, "fleet": fleet, "months": months, "upcoming": upcoming,
+        "costs_share_of_revenue": share(costs, total_revenue),
         "todo": {
             "fines": db.query(Fine).filter(Fine.org_id == org_id, Fine.status.in_(("to_review", "matched", "unmatched"))).count(),
             "messages": db.query(Message).filter(Message.org_id == org_id, Message.direction == "in",
