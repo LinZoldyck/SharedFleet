@@ -21,6 +21,7 @@ def _page(request: Request, user: User, kind: str, text: str = "", rows=None, er
                   text=text, rows=rows, error=error, done=done, actions=imp.ACTIONS,
                   counts=imp.summary(rows) if rows else None, example=module.EXAMPLE,
                   with_insurance=settings.get(user.org, "getaround_include_insurance"),
+                  extras_in_payout=settings.get(user.org, "getaround_extras_in_payout"),
                   fee_rate="%g" % getaround_money.rates(user.org)[0])
 
 

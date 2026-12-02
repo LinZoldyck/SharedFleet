@@ -169,7 +169,13 @@ def plan(db: Session, org: Organization, text: str) -> list[Row]:
             row.reasons.append("« getaround_id » est obligatoire.")
         elif row.getaround_id in seen:
             row.reasons.append(f"getaround_id {row.getaround_id} présent plusieurs fois dans le tableau : seule la première ligne est prise en compte.")
-        if not row.plate:
+        # Location déjà connue : mise à jour partielle possible (plaque, dates et montant omis = valeurs enregistrées),
+        # par exemple pour n'ajouter que les frais facturés après coup sur une location passée.
+        known = (db.query(Booking).filter_by(org_id=org.id, source="getaround", external_id=row.getaround_id).first()
+                 if row.getaround_id and row.getaround_id not in seen else None)
+        if not row.plate and known:
+            row.vehicle, row.plate = known.vehicle, known.vehicle.plate
+        elif not row.plate:
             row.reasons.append("« plaque » est obligatoire.")
         else:
             row.vehicle = vehicles.get(normalize_plate(row.plate))
@@ -179,6 +185,8 @@ def plan(db: Session, org: Organization, text: str) -> list[Row]:
             row.reasons.append(f"« statut » doit valoir \"confirmee\" ou \"annulee\" (reçu : {item.get('statut')!r}).")
         row.cancelled = statut == "annulee"
         row.starts_at, row.ends_at = _date(item.get("debut"), "debut", row), _date(item.get("fin"), "fin", row)
+        if known and not item.get("debut") and not item.get("fin"):
+            row.starts_at, row.ends_at = known.starts_at, known.ends_at
         # Montant = revenu NET réellement versé par Getaround : il peut être nul ou négatif (carburant retenu…)
         # « montant » = virement net reçu de Getaround (peut être nul ou négatif). Le chiffre d'affaires est
         # reconstitué à partir de lui (voir getaround_money), sauf si « prix_ttc » / « frais_service » sont fournis.
@@ -191,6 +199,14 @@ def plan(db: Session, org: Organization, text: str) -> list[Row]:
         insurance = _number(item.get("assurance"), "assurance", row)
         row.km = _number(item.get("km"), "km", row, integer=True)
         row.renter = str(item.get("locataire") or "").strip()[:200]
+        # Ni « montant » ni « prix_ttc » sur une location connue : prix et frais de service enregistrés conservés,
+        # le virement est recalculé (il inclut les revenus complémentaires si l'option est cochée).
+        keep_price = bool(known and not row.cancelled and amount is None and row.gross_ttc is None
+                          and item.get("montant") is None and item.get("prix_ttc") is None)
+        if keep_price:
+            row.gross_ttc = round(known.price_ttc, 2)
+            if row.fee_ttc is None and known.platform_fee is not None:
+                row.fee_ttc = known.platform_fee
         if not row.cancelled:
             for key, value in (("debut", row.starts_at), ("fin", row.ends_at),
                                ("montant", amount if row.gross_ttc is None else row.gross_ttc)):

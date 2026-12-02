@@ -137,3 +137,41 @@ def test_permissions_and_cascade(client, fleet, db):
     assert other.post(f"/locations/{b.id}/revenus/{c.id}/supprimer").status_code == 404
     assert client.post(f"/locations/{b.id}/revenus", data={"kind": "retard", "amount": "0"}).status_code == 303
     assert db.query(BookingCharge).count() == 1  # montant nul refusé
+
+
+def test_fees_only_on_a_past_rental_keeps_price_and_dates(client, fleet, db):
+    """Location passée déjà importée : on n'envoie que les frais facturés après coup."""
+    gimport(client, [row(montant=85.40)])
+    db.expire_all()
+    before = db.query(Booking).one()
+    dates, price, fee = (before.starts_at, before.ends_at), before.price_ttc, before.platform_fee
+    assert price == 94.89 and fee == 9.49
+    fees_only = [{"getaround_id": "1", "statut": "confirmee",
+                  "revenus_complementaires": [{"type": "carburant", "montant": 22.5}]}]
+    preview = gimport(client, fees_only, action="preview")
+    assert "Mettre à jour : 1" in preview and "obligatoire" not in preview
+    assert "dates :" not in preview and "CA :" not in preview
+    gimport(client, fees_only)
+    db.expire_all()
+    b = db.query(Booking).one()
+    assert (b.starts_at, b.ends_at) == dates and b.price_ttc == price and b.platform_fee == fee
+    assert [(c.kind, c.amount_ttc, c.source) for c in b.charges] == [("carburant", 22.5, "import")]
+    assert b.payout == 85.40 + 22.5  # frais compris dans le virement (option par défaut)
+    assert "Inchangée : 1" in gimport(client, fees_only)  # idempotent
+    # Le format complet reste valable et cohérent avec la mise à jour partielle
+    assert "Inchangée : 1" in gimport(client, [row(montant=107.90, revenus_complementaires=[{"type": "carburant", "montant": 22.5}])])
+
+
+def test_fees_only_outside_payout_leaves_payout(client, fleet, db):
+    client.post("/reglages/revenus", data={f"extra_vat_{k}": "%g" % v[1] for k, v in extra_revenue.KINDS.items()})
+    gimport(client, [row(montant=85.40)])
+    gimport(client, [{"getaround_id": "1", "statut": "confirmee", "revenus_complementaires": LATE}])
+    db.expire_all()
+    b = db.query(Booking).one()
+    assert b.payout == 85.40 and b.price_ttc == 94.89 and len(b.charges) == 1
+
+
+def test_partial_row_still_requires_fields_for_unknown_rental(client, fleet, db):
+    page = gimport(client, [{"getaround_id": "999", "statut": "confirmee", "revenus_complementaires": LATE}], action="preview")
+    assert "« plaque » est obligatoire." in page and "« debut » est obligatoire" in page and "« montant » est obligatoire" in page
+    assert db.query(Booking).count() == 0
