@@ -82,7 +82,8 @@ def test_sync_imports_rentals_drivers_and_messages(connected, db):
     stats = getaround.sync_all(db, org)
     assert stats == {"cars": 1, "rentals": 1, "messages": 1, "ignored": 0, "skipped": 0}
     b = db.query(Booking).filter_by(source="getaround").one()
-    assert b.reference == "GA-77" and b.price_ht == 120.50 and b.status == "in_progress"
+    assert b.reference == "GA-77" and b.status == "in_progress"
+    assert (b.price_ttc, round(b.price_ht, 2), b.platform_fee, b.payout) == (120.50, 100.42, 12.05, 108.45)  # prix API = TTC
     assert b.vehicle.getaround_car_id == 9  # rattaché par la plaque AB-123-CD
     assert (b.customer.last_name, b.customer.license_number, str(b.customer.birth_date)) == ("Martin", "09AB12345", "1990-04-12")
     assert {(m.direction, m.status) for m in db.query(Message)} == {("in", "new"), ("out", "sent")}

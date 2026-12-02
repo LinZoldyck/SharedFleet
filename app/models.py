@@ -154,8 +154,13 @@ class Booking(Base):
     # de SMS / e-mail, de blocage du calendrier Getaround ni de demande d'état des lieux.
     historical: Mapped[bool] = mapped_column(default=False)
     contract_ref: Mapped[str] = mapped_column(String(60), default="")  # n° du contrat d'origine (ex. SAH-2026-001)
-    # Getaround : retenues déduites par Getaround (carburant, frais…). Revenu brut = price_ht (net) + deductions.
-    deductions: Mapped[Optional[float]] = mapped_column(Float)
+    # Getaround (voir services/getaround_money) : price_ht = chiffre d'affaires HT de la location (prix TTC fixé sur
+    # Getaround ÷ (1 + TVA)) ; frais de service Getaround = une charge, avec sa TVA déductible ; virement = ce qui est
+    # réellement reçu = prix TTC − frais de service TTC − retenues.
+    deductions: Mapped[Optional[float]] = mapped_column(Float)  # retenues / ajustements (carburant, frais…)
+    platform_fee: Mapped[Optional[float]] = mapped_column(Float)  # frais de service Getaround, TTC
+    platform_fee_ht: Mapped[Optional[float]] = mapped_column(Float)  # frais de service Getaround, HT
+    payout: Mapped[Optional[float]] = mapped_column(Float)  # virement net reçu de Getaround
 
     vehicle: Mapped[Vehicle] = relationship()
     customer: Mapped[Optional[Customer]] = relationship()
@@ -195,9 +200,14 @@ class Booking(Base):
         return max(by_dates, stored, key=order.index)
 
     @property
-    def gross_amount(self) -> float | None:
-        """Getaround : revenu avant retenues (si les retenues sont connues)."""
-        return round(self.price_ht + self.deductions, 2) if self.deductions else None
+    def vat_amount(self) -> float:
+        """TVA collectée sur la location."""
+        return round(self.price_ttc - self.price_ht, 2)
+
+    @property
+    def platform_fee_vat(self) -> float:
+        """TVA déductible sur les frais de service Getaround."""
+        return round((self.platform_fee or 0) - (self.platform_fee_ht or 0), 2)
 
     @property
     def imported_renter(self) -> str:

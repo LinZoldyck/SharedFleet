@@ -23,6 +23,8 @@ DEFAULTS = {
     "company_siret": "", "company_vat": "", "company_phone": "", "company_email": "",
     "logo_path": "", "contract_terms": DEFAULT_TERMS,
     "getaround_block_calendar": True, "getaround_include_insurance": False,
+    # Modèle de revenus Getaround (voir services/getaround_money) — en %
+    "getaround_fee_rate": "10", "getaround_vat_rate": "20", "getaround_fee_vat_rate": "20",
     "assistant_mode": "draft",  # off | draft (brouillon à valider) | auto (envoi automatique)
     "assistant_instructions": "",
     "code_by_sms": True, "code_by_email": True,  # canaux d'envoi du code d'accès

@@ -31,6 +31,13 @@
     {{ secret_field("getaround_webhook_secret", "Secret de signature des webhooks", secret.getaround_webhook_secret, "Sert à vérifier que les événements viennent bien de Getaround.") }}
     <div class="field"><label>URL de webhook à communiquer à Getaround</label><span class="mono">{{ webhook_url }}</span>
       <div class="help">Doit être joignable en HTTPS depuis Internet. Sans webhook, l'application relève Getaround toutes les 5 minutes.</div></div>
+    <h3 style="font-size:.95rem;margin:16px 0 4px">Revenus Getaround</h3>
+    <p class="help" style="margin:0 0 10px">Les prix Getaround sont TTC. Le chiffre d'affaires est le prix de la location <b>avant</b> frais de service ; les frais de service sont une charge (avec TVA déductible) ; le virement = prix − frais − retenues. Les taux s'appliquent aux prochains imports : réimportez pour recalculer.</p>
+    <div class="grid g3">
+      {{ field("getaround_fee_rate", "Frais de service Getaround (% du prix TTC)", s.getaround_fee_rate, attrs='inputmode="decimal"') }}
+      {{ field("getaround_vat_rate", "TVA sur vos locations (%)", s.getaround_vat_rate, attrs='inputmode="decimal"', help="0 si votre société n'est pas redevable de la TVA.") }}
+      {{ field("getaround_fee_vat_rate", "TVA sur les frais de service (%)", s.getaround_fee_vat_rate, attrs='inputmode="decimal"') }}
+    </div>
     <label class="check field"><input type="checkbox" name="getaround_block_calendar" {{ 'checked' if s.getaround_block_calendar }}> Bloquer le calendrier Getaround quand je crée une location directe (évite la double réservation)</label>
     <label class="check field"><input type="checkbox" name="getaround_include_insurance" {{ 'checked' if s.getaround_include_insurance }}> Inclure le montant d'assurance dans le revenu des locations Getaround</label>
     <button class="btn primary">Enregistrer</button>

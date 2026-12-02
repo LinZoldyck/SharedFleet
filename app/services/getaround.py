@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 
 from ..models import Booking, Customer, EventLog, Message, Organization, Vehicle
 from ..timeutil import now, to_iso, to_local
-from . import settings
+from . import getaround_money, settings
 
 log = logging.getLogger("sharedfleet.getaround")
 BASE_URL = "https://api-eu.getaround.com/owner/v1"
@@ -230,9 +230,10 @@ def sync_rental(db: Session, org: Organization, api: GetaroundClient, rental_id,
         db.add(booking)
     booking.vehicle_id = vehicle.id
     booking.starts_at, booking.ends_at = to_local(r["starts_at"]), to_local(r["ends_at"])
-    if booking.deductions is None:  # un revenu net importé (avec ses retenues) est plus juste que le prix de l'API
+    if booking.deductions is None:  # un virement importé avec ses retenues (montants réels) prime sur l'API
         cents = (r.get("price") or 0) + ((r.get("insurance_fee") or 0) if settings.get(org, "getaround_include_insurance") else 0)
-        booking.price_ht = cents / 100  # l'API exprime les montants en centimes
+        # « price » = prix fixé par le propriétaire, TTC, en centimes : base du chiffre d'affaires (frais déduits ensuite)
+        getaround_money.apply(booking, getaround_money.compute(org, gross_ttc=cents / 100))
     known = booking.customer and booking.customer.getaround_user_id == r.get("user_id")
     if not known:  # conducteur déjà connu : inutile de le recharger à chaque synchronisation
         try:

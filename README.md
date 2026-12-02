@@ -120,8 +120,22 @@ automatiquement chaque jour ; si Microsoft la révoque, les réglages l'indiquen
   le code d'accès est retiré, rien n'est envoyé.
 - **En masse** : `/locations/import-directes` (JSON : `contrat_ref`, `plaque`, `client`, `debut`, `fin`, `prix_ht`,
   `tva`, `km_inclus`, `depot`). Clé : le n° de contrat ; les clients doivent exister.
-- **Locations Getaround** : `/locations/import-getaround`. `montant` est le revenu net versé et peut être négatif
-  (carburant retenu…) ; `retenues` (facultatif) garde le détail brut / retenues / net.
+- **Locations Getaround** : `/locations/import-getaround`. `montant` est le **virement net** reçu (il peut être
+  négatif : carburant retenu…) ; `retenues` (facultatif) les ajustements déduits ; `prix_ttc` et `frais_service`
+  (facultatifs) les montants exacts s'ils sont connus.
+
+### Revenus Getaround et TVA
+
+Les prix Getaround sont TTC. Pour chaque location, l'application distingue :
+- le **chiffre d'affaires** : le prix de la location **avant** frais de service, TTC = HT + TVA collectée ;
+- les **frais de service** Getaround : une **charge** (mise en relation), avec sa TVA déductible ;
+- les **retenues** (carburant, frais) : une charge ;
+- le **virement** : prix − frais − retenues.
+
+Exemple (frais 10 %, TVA 20 %) : location 120 € TTC → CA 100 € HT ; frais 12 € TTC (10 € HT) ; virement 108 €.
+Sans prix ni frais fournis, le prix est reconstitué depuis le virement : (virement + retenues) ÷ (1 − taux de frais).
+Les taux se règlent dans Réglages → Getaround (TVA à 0 si la société n'est pas redevable). Le pilotage affiche une
+estimation de la TVA des locations : collectée, déductible sur les frais de service, solde.
 
 **Supprimer une location directe** (administrateurs) : en bas de sa fiche. Suppression définitive de la location,
 de ses états des lieux et de leurs photos, sans rien envoyer au client ; le créneau bloqué sur Getaround est libéré.

@@ -19,14 +19,14 @@
     {% for key, (label, color) in actions.items() %}<span class="badge {{ color }}">{{ label }} : {{ counts[key] }}</span>{% endfor %}
   </div>
   <div class="scroll"><table>
-    <thead><tr><th>#</th><th>{{ "Getaround" if kind == "getaround" else "Contrat" }}</th><th>Véhicule</th><th>Début</th><th>Fin</th><th class="r">Montant</th><th>Action</th><th>Détail</th></tr></thead>
+    <thead><tr><th>#</th><th>{{ "Getaround" if kind == "getaround" else "Contrat" }}</th><th>Véhicule</th><th>Début</th><th>Fin</th><th class="r">CA HT</th><th>Action</th><th>Détail</th></tr></thead>
     <tbody>{% for r in rows %}
       <tr>
         <td class="num">{{ r.index }}</td>
         <td>{% if r.booking and r.booking.id %}<a href="/locations/{{ r.booking.id }}">{{ r.getaround_id }}</a>{% else %}{{ r.getaround_id or "—" }}{% endif %}</td>
         <td>{{ r.vehicle.name if r.vehicle else (r.plate or "—") }}{% if r.vehicle %}<br><small class="muted">{{ r.vehicle.plate }}</small>{% endif %}</td>
         <td>{{ r.starts_at|dt if r.starts_at else "—" }}</td><td>{{ r.ends_at|dt if r.ends_at else "—" }}</td>
-        <td class="r num {{ 'neg' if r.price is not none and r.price < 0 }}">{{ r.price|eur if r.price is not none else "—" }}{% if r.deductions %}<br><small class="muted">retenues {{ r.deductions|eur }}</small>{% endif %}</td>
+        <td class="r num {{ 'neg' if r.price is not none and r.price < 0 }}" style="white-space:nowrap">{{ r.price|eur if r.price is not none else "—" }}{% if r.amounts %}<br><small class="muted">{{ r.amounts.gross_ttc|eur }} TTC · frais {{ r.amounts.fee_ttc|eur }}</small><br><small class="{{ 'neg' if r.amounts.payout < 0 else 'muted' }}">virement {{ r.amounts.payout|eur }}{% if r.amounts.deductions %} · retenues {{ r.amounts.deductions|eur }}{% endif %}</small>{% endif %}</td>
         <td><span class="badge {{ r.label[1] }}">{{ r.label[0] }}</span></td>
         <td><small>{{ r.reasons|join(" · ") }}</small>{% if r.renter %}<br><small class="muted">{{ r.renter }}{% if r.km is not none %} · {{ r.km }} km{% endif %}</small>{% endif %}</td>
       </tr>{% endfor %}
@@ -40,7 +40,7 @@
     <label for="payload">Tableau JSON des locations</label>
     <textarea id="payload" name="payload" spellcheck="false" style="min-height:280px;font-family:ui-monospace,Menlo,monospace;font-size:.86rem" placeholder="{{ example }}">{{ text }}</textarea>
     {% if kind == "getaround" %}<div class="help">Heures de Paris, au format <span class="mono">2026-11-27T12:00</span>. Statut : <span class="mono">confirmee</span> ou <span class="mono">annulee</span>.
-      <span class="mono">montant</span> = revenu net versé (peut être négatif). Champs facultatifs : <span class="mono">retenues</span> (carburant, frais retenus par Getaround), <span class="mono">km</span>, <span class="mono">locataire</span>, <span class="mono">assurance</span>
+      <span class="mono">montant</span> = virement net reçu de Getaround (peut être négatif). Le chiffre d'affaires en est déduit : prix TTC = (virement + retenues) ÷ (1 − {{ fee_rate }} % de frais de service). Champs facultatifs : <span class="mono">prix_ttc</span> et <span class="mono">frais_service</span> (montants exacts, s'ils sont affichés dans l'espace propriétaire), <span class="mono">retenues</span> (carburant, frais retenus par Getaround), <span class="mono">km</span>, <span class="mono">locataire</span>, <span class="mono">assurance</span>
       ({{ "ajouté au revenu : option « inclure l'assurance » cochée" if with_insurance else "ignoré : option « inclure l'assurance » décochée" }}).</div>
     {% else %}<div class="help">Heures de Paris (<span class="mono">2026-11-03T08:00</span>). Obligatoires : <span class="mono">contrat_ref</span>, <span class="mono">plaque</span>, <span class="mono">client</span> (raison sociale, ou prénom et nom d'un client existant), <span class="mono">debut</span>, <span class="mono">fin</span>, <span class="mono">prix_ht</span>. Facultatifs : <span class="mono">tva</span> (20 par défaut), <span class="mono">km_inclus</span> et <span class="mono">depot</span> (valeurs du véhicule par défaut).</div>{% endif %}
   </div>

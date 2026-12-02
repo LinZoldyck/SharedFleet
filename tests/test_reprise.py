@@ -60,13 +60,16 @@ def test_negative_net_revenue_with_deductions(client, fleet, db):
     page = gimport(client, rows)
     assert "Créer : 1" in page and "Erreur : 0" in page
     b = db.query(Booking).one()
-    assert (b.price_ht, b.deductions, b.gross_amount) == (-51.20, 103.40, 52.20)
+    # virement −51,20 + retenues 103,40 = 52,20 après frais ; ÷ 0,9 = 58,00 € TTC de location = 48,33 € HT de CA
+    assert (b.payout, b.deductions, b.price_ttc, round(b.price_ht, 2), b.platform_fee) == (-51.20, 103.40, 58.00, 48.33, 5.80)
     assert "Inchangée : 1" in gimport(client, rows)  # toujours idempotent
-    assert 'class="r num neg"' in client.get("/locations?f=getaround").text  # en rouge dans la liste
+    assert 'class="neg" title="Virement reçu de Getaround">virement -51,20 €' in client.get("/locations?f=getaround").text
     detail = client.get(f"/locations/{b.id}").text
-    assert "52,20 € brut − 103,40 € de retenues" in detail
+    assert "58,00 € TTC" in detail and "48,33 € HT" in detail and "− 103,40 €" in detail and "-51,20 €" in detail
     d = dashboard.compute(db, b.org_id, "annee")
-    assert next(x for x in d["per_vehicle"] if x["vehicle"].id == vehicle.id)["revenue"] == -51.20
+    x = next(x for x in d["per_vehicle"] if x["vehicle"].id == vehicle.id)
+    assert round(x["revenue"], 2) == 48.33 and x["margin"] < 0  # CA positif, mais retenues + frais rendent la location déficitaire
+    assert d["costs_by_category"]["Retenues Getaround (carburant, frais…)"] == 103.40
     # l'ancien format (sans « retenues ») reste valable, montant nul accepté
     page = gimport(client, [{"getaround_id": "2", "plaque": "AB123CD", "debut": "2026-09-20T09:00",
                              "fin": "2026-09-20T12:00", "montant": 0, "statut": "confirmee"}])
@@ -265,7 +268,7 @@ def test_sync_keeps_imported_net_revenue_and_never_duplicates(client, fleet, db,
     monkeypatch.setattr(getaround, "client_for", lambda o: getaround.GetaroundClient("TOKEN", transport=httpx.MockTransport(fake)))
     getaround.sync_all(db, db.query(Organization).one())
     b = db.query(Booking).one()
-    assert b.reference == "GA-77" and b.price_ht == -51.20 and b.customer.last_name == "Martin"
+    assert b.reference == "GA-77" and (b.payout, b.price_ttc) == (-51.20, 58.00) and b.customer.last_name == "Martin"
 
 
 def test_throttle_and_single_retry_on_429(monkeypatch):

@@ -7,7 +7,7 @@ from ..models import User
 from ..security import manager
 from ..services import direct_import
 from ..services import getaround_import as imp
-from ..services import settings
+from ..services import getaround_money, settings
 from ..web import render
 
 router = APIRouter()
@@ -20,7 +20,8 @@ def _page(request: Request, user: User, kind: str, text: str = "", rows=None, er
     return render(request, "getaround_import.html", kind=kind, url=URL if kind == "getaround" else DIRECT_URL,
                   text=text, rows=rows, error=error, done=done, actions=imp.ACTIONS,
                   counts=imp.summary(rows) if rows else None, example=module.EXAMPLE,
-                  with_insurance=settings.get(user.org, "getaround_include_insurance"))
+                  with_insurance=settings.get(user.org, "getaround_include_insurance"),
+                  fee_rate="%g" % getaround_money.rates(user.org)[0])
 
 
 def _run(request: Request, user: User, db: Session, kind: str, payload: str, action: str):

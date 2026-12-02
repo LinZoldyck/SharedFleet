@@ -42,7 +42,8 @@ def test_creation_follows_the_getaround_circuit_not_the_direct_one(client, fleet
     assert "Import effectué" in page and "Créer : 1" in page
     b = db.query(Booking).one()
     assert (b.source, b.external_id, b.reference, b.vehicle_id) == ("getaround", "123456", "GA-123456", vehicle.id)
-    assert (b.price_ht, b.vat_rate, b.customer_id, b.access_code, b.deposit) == (85.40, 0, None, None, 0)
+    assert (b.payout, b.price_ttc, round(b.price_ht, 2), b.vat_rate, b.platform_fee) == (85.40, 94.89, 79.08, 20, 9.49)  # virement → CA
+    assert (b.customer_id, b.access_code, b.deposit) == (None, None, 0)
     assert b.renter_label == "Wesilé T." and b.imported_km == 120 and b.status == "confirmed"
     # rien du circuit des locations directes
     assert scheduler.send_due_codes() == 0  # pas de code d'accès, même 10 min avant le départ
@@ -55,8 +56,9 @@ def test_creation_follows_the_getaround_circuit_not_the_direct_one(client, fleet
     assert "GA-123456" in client.get("/locations?f=getaround").text
     assert "Wesilé T." in client.get("/locations").text  # bandeau de disponibilité
     d = dashboard.compute(db, b.org_id, "annee")
-    assert d["revenue_by_source"]["getaround"] == 85.40
-    assert next(x for x in d["per_vehicle"] if x["vehicle"].id == vehicle.id)["revenue"] == 85.40
+    assert round(d["revenue_by_source"]["getaround"], 2) == 79.08  # CA HT, avant frais de service
+    assert round(d["costs_by_category"]["Frais de service Getaround"], 2) == 7.91  # 9,49 TTC = 7,91 HT
+    assert round(next(x for x in d["per_vehicle"] if x["vehicle"].id == vehicle.id)["revenue"], 2) == 79.08
 
 
 def test_identical_reimport_changes_nothing(client, fleet, db):
@@ -75,13 +77,13 @@ def test_date_change_updates_the_same_booking(client, fleet, db):
     b = db.query(Booking).one()
     new_end = b.ends_at + timedelta(hours=5)
     page = post(client, [row(fin=iso(new_end), montant=99)], action="preview").text
-    assert "Prévisualisation" in page and "Mettre à jour : 1" in page and "dates :" in page and "montant :" in page
+    assert "Prévisualisation" in page and "Mettre à jour : 1" in page and "dates :" in page and "virement : 85.40 € → 99.00 €" in page
     db.refresh(b)
     assert b.ends_at != new_end  # la prévisualisation n'écrit rien
     post(client, [row(fin=iso(new_end), montant=99)])
     db.expire_all()
     b = db.query(Booking).one()
-    assert (b.ends_at, b.price_ht) == (new_end, 99.0)
+    assert (b.ends_at, b.payout, b.price_ttc) == (new_end, 99.0, 110.0)  # 99 ÷ 0,9 = 110 € TTC
 
 
 def test_cancellation_marks_without_deleting(client, fleet, db):
@@ -90,7 +92,7 @@ def test_cancellation_marks_without_deleting(client, fleet, db):
     assert "Annuler : 1" in page
     b = db.query(Booking).one()
     db.refresh(b)
-    assert b.status == "cancelled" and b.price_ht == 85.40  # conservée
+    assert b.status == "cancelled" and b.payout == 85.40  # conservée
     assert "Inchangée : 1" in post(client, [row(statut="annulee")]).text  # déjà annulée
     page = post(client, [row(getaround_id="999", statut="annulée")]).text  # accent accepté
     assert "Inchangée : 1" in page and "rien à créer" in page
@@ -136,13 +138,13 @@ def test_row_level_validation(client, fleet, db):
 def test_insurance_option_is_respected(client, fleet, db):
     org = db.query(Organization).one()
     post(client, [row(assurance=8.00)])
-    assert db.query(Booking).one().price_ht == 85.40  # option décochée : assurance ignorée
+    assert db.query(Booking).one().payout == 85.40  # option décochée : assurance ignorée
     settings.update(org, {"getaround_include_insurance": True})
     db.commit()
     page = post(client, [row(assurance=8.00)]).text
-    assert "85.40 € → 93.40 €" in page
+    assert "virement : 85.40 € → 93.40 €" in page
     db.expire_all()
-    assert db.query(Booking).one().price_ht == 93.40
+    assert db.query(Booking).one().payout == 93.40
 
 
 def test_access_is_limited_to_admin_and_manager(client, fleet, db):
@@ -170,7 +172,8 @@ def test_future_api_sync_recognises_imported_rentals(client, fleet, db, monkeypa
     stats = getaround.sync_all(db, org)
     assert stats["rentals"] == 1 and db.query(Booking).count() == 1
     b = db.query(Booking).one()
-    assert b.price_ht == 120.50 and b.customer.last_name == "Martin" and b.renter_label.startswith("Léa")
+    assert (b.price_ttc, round(b.price_ht, 2), b.platform_fee, b.payout) == (120.50, 100.42, 12.05, 108.45)
+    assert b.customer.last_name == "Martin" and b.renter_label.startswith("Léa")
 
 
 def test_message_sync_survives_rentals_unknown_to_the_api(client, fleet, db, monkeypatch):

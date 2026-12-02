@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 
 from ..models import Booking, Organization, Vehicle
 from ..timeutil import now, to_local
-from . import settings
+from . import getaround_money, settings
 from .getaround import normalize_plate, status_for
 
 RENTER_PREFIX, KM_PREFIX = "Locataire : ", "Km parcourus : "
@@ -39,6 +39,10 @@ class Row:
     ends_at: datetime | None = None
     price: float | None = None
     deductions: float | None = None
+    payout: float | None = None        # « montant » : virement net reçu de Getaround
+    gross_ttc: float | None = None     # « prix_ttc » : prix de la location TTC, s'il est connu
+    fee_ttc: float | None = None       # « frais_service » : frais de service TTC, s'ils sont connus
+    amounts: object = None             # montants reconstitués (services/getaround_money.Amounts)
     km: int | None = None
     renter: str = ""
     cancelled: bool = False
@@ -144,24 +148,40 @@ def plan(db: Session, org: Organization, text: str) -> list[Row]:
         row.cancelled = statut == "annulee"
         row.starts_at, row.ends_at = _date(item.get("debut"), "debut", row), _date(item.get("fin"), "fin", row)
         # Montant = revenu NET réellement versé par Getaround : il peut être nul ou négatif (carburant retenu…)
+        # « montant » = virement net reçu de Getaround (peut être nul ou négatif). Le chiffre d'affaires est
+        # reconstitué à partir de lui (voir getaround_money), sauf si « prix_ttc » / « frais_service » sont fournis.
         amount = _number(item.get("montant"), "montant", row, negative=True)
         row.deductions = _number(item.get("retenues"), "retenues", row)
+        row.gross_ttc = _number(item.get("prix_ttc"), "prix_ttc", row)
+        row.fee_ttc = _number(item.get("frais_service"), "frais_service", row)
         insurance = _number(item.get("assurance"), "assurance", row)
         row.km = _number(item.get("km"), "km", row, integer=True)
         row.renter = str(item.get("locataire") or "").strip()[:200]
         if not row.cancelled:
-            for key, value in (("debut", row.starts_at), ("fin", row.ends_at), ("montant", amount)):
+            for key, value in (("debut", row.starts_at), ("fin", row.ends_at),
+                               ("montant", amount if row.gross_ttc is None else row.gross_ttc)):
                 if value is None and not any(f"« {key} »" in r for r in row.reasons):
                     row.reasons.append(f"« {key} » est obligatoire pour une location confirmée.")
         if row.starts_at and row.ends_at and row.ends_at <= row.starts_at:
             row.reasons.append("« fin » doit être postérieure à « debut ».")
         if amount is not None:
             # Même règle que la synchro API : l'assurance ne compte dans le revenu que si l'option est cochée
-            row.price = round(amount + ((insurance or 0) if with_insurance else 0), 2)
+            row.payout = round(amount + ((insurance or 0) if with_insurance else 0), 2)
         if row.reasons:
             continue  # ligne en erreur : rien ne sera créé ni modifié
         seen.add(row.getaround_id)
         row.booking = db.query(Booking).filter_by(org_id=org.id, source="getaround", external_id=row.getaround_id).first()
+        if not row.cancelled:
+            # retenues absentes au réimport : on garde celles déjà connues (sinon le prix reconstitué changerait)
+            deductions = row.deductions if row.deductions is not None else (row.booking.deductions if row.booking else None)
+            row.amounts = getaround_money.compute(org, payout=row.payout, gross_ttc=row.gross_ttc, fee_ttc=row.fee_ttc,
+                                                  deductions=deductions or 0.0)
+            row.price = row.amounts.ht
+            if row.amounts.fee_ttc < 0 or row.amounts.gross_ttc < 0:
+                row.reasons.append("Montants incohérents : avec ce virement, ces retenues et ce prix, les frais de service "
+                                   "ou le prix seraient négatifs. Vérifiez « montant », « retenues » et « prix_ttc ».")
+                row.action = "error"
+                continue
         _decide(row)
     return rows
 
@@ -184,10 +204,15 @@ def _decide(row: Row) -> None:
         changes.append(f"véhicule : {b.vehicle.name} → {row.vehicle.name}")
     if (b.starts_at, b.ends_at) != (row.starts_at, row.ends_at):
         changes.append(f"dates : {b.starts_at:%d/%m %Hh%M}–{b.ends_at:%d/%m %Hh%M} → {row.starts_at:%d/%m %Hh%M}–{row.ends_at:%d/%m %Hh%M}")
-    if round(b.price_ht, 2) != row.price:
-        changes.append(f"montant : {b.price_ht:.2f} € → {row.price:.2f} €")
-    if row.deductions is not None and b.deductions != row.deductions:
-        changes.append(f"retenues : {b.deductions or 0:.2f} € → {row.deductions:.2f} €")
+    a = row.amounts
+    if b.payout != a.payout:
+        changes.append(f"virement : {b.payout or 0:.2f} € → {a.payout:.2f} €")
+    if round(b.price_ht, 2) != round(a.ht, 2) or b.vat_rate != a.vat_rate:
+        changes.append(f"CA : {b.price_ht:.2f} € → {a.ht:.2f} € HT")
+    if b.platform_fee != a.fee_ttc:
+        changes.append(f"frais de service : {b.platform_fee or 0:.2f} € → {a.fee_ttc:.2f} € TTC")
+    if (b.deductions or 0) != a.deductions:
+        changes.append(f"retenues : {b.deductions or 0:.2f} € → {a.deductions:.2f} €")
     if b.notes != _notes(b.notes, row.renter or b.imported_renter, row.km if row.km is not None else b.imported_km):
         changes.append("locataire / km")
     if b.status == "cancelled":
@@ -211,9 +236,8 @@ def apply(db: Session, org: Organization, rows: list[Row]) -> None:
                                       created_at=now())
             db.add(b)
         b.vehicle_id = row.vehicle.id
-        b.starts_at, b.ends_at, b.price_ht = row.starts_at, row.ends_at, row.price
-        if row.deductions is not None:  # absent au réimport : on garde la valeur connue
-            b.deductions = row.deductions
+        b.starts_at, b.ends_at = row.starts_at, row.ends_at
+        getaround_money.apply(b, row.amounts)
         b.notes = _notes(b.notes, row.renter or b.imported_renter, row.km if row.km is not None else b.imported_km)
         b.status = status_for(row.starts_at, row.ends_at)  # une ligne « confirmee » réactive une location annulée
     db.commit()

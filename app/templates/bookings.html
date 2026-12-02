@@ -53,7 +53,7 @@
         <td>{{ b.vehicle.name }}<br><small>{{ b.vehicle.plate }}</small></td>
         <td>{{ b.renter_label or "—" }}</td>
         <td>{{ b.starts_at|dt }}</td><td>{{ b.ends_at|dt }}</td>
-        <td class="r num {{ 'neg' if b.price_ht < 0 }}">{{ b.price_ht|eur }}</td><td>{{ badge(b.effective_status) }}{% if b.historical %}<br><small class="muted">historique{{ " · " ~ b.contract_ref if b.contract_ref }}</small>{% endif %}</td>
+        <td class="r num {{ 'neg' if b.price_ht < 0 }}">{{ b.price_ht|eur }}{% if b.source == "getaround" and b.payout is not none %}<br><small class="{{ 'neg' if b.payout < 0 else 'muted' }}" title="Virement reçu de Getaround">virement {{ b.payout|eur }}</small>{% endif %}</td><td>{{ badge(b.effective_status) }}{% if b.historical %}<br><small class="muted">historique{{ " · " ~ b.contract_ref if b.contract_ref }}</small>{% endif %}</td>
       </tr>{% endfor %}
     </tbody>
   </table>

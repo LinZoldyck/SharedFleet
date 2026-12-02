@@ -78,6 +78,21 @@
     </div>
   </div>
 </div>
+{% set v = d.vat %}
+<div class="card">
+  <h2>TVA sur les locations <small class="muted" style="font-weight:400">— estimation pour la période</small></h2>
+  <div class="grid g4" style="margin:0">
+    <div class="kpi"><div class="label">TVA collectée</div><div class="value" style="font-size:1.3rem">{{ v.collected|eur(0) }}</div>
+      <div class="hint">sur le CA des locations (directes et Getaround)</div></div>
+    <div class="kpi"><div class="label">TVA déductible</div><div class="value" style="font-size:1.3rem">{{ v.deductible_fees|eur(0) }}</div>
+      <div class="hint">sur les frais de service Getaround</div></div>
+    <div class="kpi"><div class="label">Solde à reverser</div><div class="value" style="font-size:1.3rem">{{ (v.collected - v.deductible_fees)|eur(0) }}</div>
+      <div class="hint">hors TVA de vos autres dépenses</div></div>
+    <div class="kpi"><div class="label">Virements Getaround</div><div class="value {{ 'neg' if v.payouts < 0 }}" style="font-size:1.3rem">{{ v.payouts|eur(0) }}</div>
+      <div class="hint">reçus pour les locations de la période</div></div>
+  </div>
+</div>
+
 <details class="data card">
   <summary style="margin:0">Voir les chiffres mensuels en tableau</summary>
   <div class="scroll" style="margin-top:10px"><table>

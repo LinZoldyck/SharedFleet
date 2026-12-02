@@ -35,6 +35,10 @@ def init_db():
 
     Base.metadata.create_all(engine)
     add_missing_columns()
+    from .services.getaround_money import migrate_existing
+
+    with SessionLocal() as db:
+        migrate_existing(db)
 
 
 def _sql_default(value) -> str:
