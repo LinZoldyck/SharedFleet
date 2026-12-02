@@ -225,14 +225,17 @@ Tous les fichiers sont dans `app/static/brand/` :
 | Fichier | Usage |
 |---|---|
 | `logo.svg` / `logo-dark.svg` | logo complet (fond clair / sombre) |
-| `logo-mark.svg`, `logo-mark-1024.png` | symbole seul |
+| `logo-mark.svg`, `logo-mark-1024.png` | symbole seul (trois véhicules) |
 | `logo-1200.png` | logo complet en PNG, fond transparent |
-| `favicon.svg`, `favicon-*.png`, `favicon.ico` | icône d'onglet (version simplifiée, lisible à 16 px) |
+| `favicon.svg`, `favicon-*.png`, `favicon.ico` | icône d'onglet (deux véhicules, lisible à 16 px) |
 | `apple-touch-icon.png`, `icon-192.png`, `icon-512.png`, `site.webmanifest` | icône d'écran d'accueil (iPhone, Android) |
 
-Les icônes sont déclarées dans `app/templates/_head_icons.html`, inclus par toutes les pages. Pour changer d'icône,
-remplacez ces fichiers en gardant leurs noms, puis passez `?v=1` à `?v=2` dans ce fichier : les navigateurs gardent
-longtemps l'ancienne icône en mémoire.
+Les icônes sont déclarées dans `app/templates/_head_icons.html`, inclus par toutes les pages.
+
+Le logo « Trio » (citadine, SUV, utilitaire) est généré par `tools/logo/generer_logo.py` (SVG), puis
+`tools/logo/rendre_icones.js` produit les PNG et le `.ico`. Pour le retoucher : modifiez le générateur, relancez les
+deux scripts, puis incrémentez `?v=` dans `_head_icons.html`, `base.html` et `auth_base.html` (les navigateurs gardent
+longtemps l'ancienne icône en mémoire).
 
 ## Développement
 

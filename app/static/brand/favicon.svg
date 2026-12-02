@@ -1,9 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="14" fill="#4f46e5"/>
-  <g transform="translate(32 33) scale(1.22) translate(-32 -33)">
-    <path d="M9 25.5Q9 22 12.5 22H38.5L46.5 30.5H50Q55 30.5 55 35.5V42.5H9Z" fill="#fff"/>
-    <path d="M40.5 25.2L45.4 30.5H40.5Z" fill="#4f46e5"/>
-    <g fill="#fff" stroke="#4f46e5" stroke-width="3"><circle cx="19" cy="43" r="5.2"/><circle cx="45" cy="43" r="5.2"/></g>
-    <g fill="#4f46e5"><circle cx="19" cy="43" r="1.8"/><circle cx="45" cy="43" r="1.8"/></g>
-  </g>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#4f46e5"/><g transform="translate(32 32) scale(1.04) translate(-32 -32)"><g transform="translate(19 15) scale(0.92)"><path d="M2 16 V4 Q2 1 5 1 H30.5 L38.5 9.2 H41.5 Q45.5 9.2 45.5 13.2 V16 Q45.5 17.5 44 17.5 H3.5 Q2 17.5 2 16 Z" fill="#ffffff" stroke="#4f46e5" stroke-width="2.83" stroke-linejoin="round" paint-order="stroke"/><circle cx="11.5" cy="17.5" r="4.6" fill="#ffffff" stroke="#4f46e5" stroke-width="2.2"/><circle cx="37.5" cy="17.5" r="4.6" fill="#ffffff" stroke="#4f46e5" stroke-width="2.2"/></g><g transform="translate(1.5 28) scale(0.78)"><path d="M3 16 V11.5 Q3 9.5 5 9 L10.5 8 Q13 3.5 18 3.2 H24 Q28 3.2 31 7.5 L33 9 L40 10 Q43.5 10.6 43.5 13.4 V16 Q43.5 17.5 42 17.5 H4.5 Q3 17.5 3 16 Z" fill="#ffffff" stroke="#4f46e5" stroke-width="3.33" stroke-linejoin="round" paint-order="stroke"/><circle cx="12" cy="17.5" r="4.1" fill="#ffffff" stroke="#4f46e5" stroke-width="2.2"/><circle cx="35" cy="17.5" r="4.1" fill="#ffffff" stroke="#4f46e5" stroke-width="2.2"/></g></g></svg>
