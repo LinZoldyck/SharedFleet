@@ -9,7 +9,7 @@ from .. import config
 from ..db import get_db
 from ..models import ROLES, User
 from ..security import admin, hash_password, token_hash
-from ..services import email, fines, media, microsoft, settings, sms
+from ..services import email, extra_revenue, fines, media, microsoft, settings, sms
 from ..web import flash, owned, redirect, render, to_float
 
 router = APIRouter()
@@ -21,13 +21,14 @@ SECTIONS = {
     "getaround": ("getaround_token", "getaround_webhook_secret", "getaround_fee_rate", "getaround_vat_rate",
                   "getaround_fee_vat_rate"),
     "assistant": ("anthropic_api_key", "assistant_mode", "assistant_instructions"),
+    "revenus": tuple(extra_revenue.SETTING.format(k) for k in extra_revenue.KINDS),
     "email": ("email_provider", "ms_client_id", "ms_tenant", "ms_method", "smtp_host", "smtp_port", "smtp_security", "smtp_user", "smtp_password", "email_from",
               "email_from_name"),
     "sms": ("sms_provider", "twilio_sid", "twilio_token", "twilio_from", "sms_http_url", "sms_http_token"),
     "facturation": ("invoice_provider", "pennylane_token", "invoice_prefix"),
     "code": (),
 }
-CHECKBOXES = {"code": ("code_by_sms", "code_by_email"), "getaround": ("getaround_block_calendar", "getaround_include_insurance"), "facturation": ("invoice_draft",)}
+CHECKBOXES = {"code": ("code_by_sms", "code_by_email"), "revenus": ("getaround_extras_in_payout",), "getaround": ("getaround_block_calendar", "getaround_include_insurance"), "facturation": ("invoice_draft",)}
 
 
 @router.get("/reglages")
@@ -36,7 +37,7 @@ def settings_page(request: Request, user: User = Depends(admin), db: Session = D
     values = {k: settings.get(org, k) for k in settings.DEFAULTS}
     secrets_set = {k: settings.has(org, k) for k in settings.SECRET_KEYS}
     users = db.query(User).filter_by(org_id=org.id).order_by(User.id).all()
-    return render(request, "settings.html", s=values, smtp_security=email.SECURITY, ms_connected=microsoft.connected(org),
+    return render(request, "settings.html", s=values, smtp_security=email.SECURITY, extra_kinds=extra_revenue.KINDS, ms_connected=microsoft.connected(org),
                   ms_reconnect=microsoft.connected(org) and microsoft.connected_method(org) != microsoft.method(org), secret=secrets_set, users=users, org=org,
                   webhook_url=f"{config.BASE_URL}/webhooks/getaround/{org.webhook_key}",
                   fines_inbox=fines.inbox(org.id), new_token=request.session.pop("new_token", None))

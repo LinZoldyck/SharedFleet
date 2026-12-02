@@ -6,10 +6,10 @@ from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
 from ..db import get_db
-from ..models import Booking, Customer, Organization, User, Vehicle
+from ..models import Booking, BookingCharge, Customer, Organization, User, Vehicle
 from ..security import admin, current_user, manager
 from ..services import bookings as svc
-from ..services import email, getaround, invoicing, media, pdf
+from ..services import email, extra_revenue, getaround, invoicing, media, pdf
 from ..timeutil import now
 from ..web import flash, owned, read_uploads, redirect, render, to_datetime, to_float, to_int
 
@@ -133,6 +133,32 @@ def update_booking(bid: int, request: Request, deposit: str = Form(""), contract
     return redirect(f"/locations/{bid}")
 
 
+@router.post("/locations/{bid}/revenus")
+def add_charge(bid: int, request: Request, kind: str = Form(), amount: str = Form(), label: str = Form(""),
+               vat: str = Form(""), user: User = Depends(manager), db: Session = Depends(get_db)):
+    """Revenu complémentaire saisi à la main (perçu en dehors du virement Getaround, ou facturé en direct)."""
+    b = owned(db, Booking, bid, user)
+    value, rate = to_float(amount, -1), to_float(vat, -1) if vat.strip() else extra_revenue.vat_for(user.org, kind)
+    if kind not in extra_revenue.KINDS or value <= 0 or not 0 <= rate <= 100:
+        flash(request, "Indiquez un type, un montant TTC positif et un taux de TVA entre 0 et 100.", "error")
+        return redirect(f"/locations/{bid}#revenus")
+    b.charges.append(BookingCharge(org_id=user.org_id, kind=kind, label=label.strip()[:200], amount_ttc=round(value, 2),
+                                   vat_rate=rate, source="manual"))
+    db.commit()
+    flash(request, f"{extra_revenue.label(kind)} : {value:.2f} € TTC ajouté.".replace(".", ","))
+    return redirect(f"/locations/{bid}#revenus")
+
+
+@router.post("/locations/{bid}/revenus/{cid}/supprimer")
+def delete_charge(bid: int, cid: int, request: Request, user: User = Depends(manager), db: Session = Depends(get_db)):
+    c = owned(db, BookingCharge, cid, user)
+    if c.booking_id == bid:
+        db.delete(c)
+        db.commit()
+        flash(request, "Revenu complémentaire supprimé.")
+    return redirect(f"/locations/{bid}#revenus")
+
+
 @router.post("/locations/{bid}/supprimer")
 def delete_booking(bid: int, request: Request, user: User = Depends(admin), db: Session = Depends(get_db)):
     """Suppression définitive d'une location directe (administrateurs). Rien n'est envoyé au client."""
@@ -171,7 +197,9 @@ def booking_detail(bid: int, request: Request, user: User = Depends(current_user
                   delete_blocker=svc.deletion_blocker(db, b),
                   provider=invoicing.PROVIDER_LABELS, code_history=svc.code_history(db, b),
                   email_on=email.enabled(user.org), channels=CHANNEL_LABELS,
-                  settlement=svc.settlement(b) if b.source == "direct" else None)
+                  settlement=svc.settlement(b) if b.source == "direct" else None,
+                  extra_kinds=extra_revenue.KINDS, extra_label=extra_revenue.label,
+                  extra_vat=lambda kind: extra_revenue.vat_for(user.org, kind))
 
 
 @router.get("/locations/{bid}/contrat.pdf")

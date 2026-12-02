@@ -35,6 +35,15 @@ def _fixed_costs(vehicles: list[Vehicle], start: datetime, end: datetime) -> flo
     return fixed_costs.total(vehicles, start, end)
 
 
+def _extras_by_kind(bookings) -> dict[str, float]:
+    from .extra_revenue import label
+    out: dict[str, float] = {}
+    for b in bookings:
+        for c in b.charges:
+            out[label(c.kind)] = out.get(label(c.kind), 0.0) + c.amount_ht
+    return out
+
+
 def _platform_costs(b: Booking) -> float:
     """Charges propres à une location Getaround : frais de service HT + retenues."""
     return (b.platform_fee_ht or 0) + (b.deductions or 0) if b.source == "getaround" else 0.0
@@ -55,7 +64,7 @@ def compute(db: Session, org_id: int, period: str = "mois") -> dict:
 
     revenue = {"getaround": 0.0, "direct": 0.0}
     for b in in_period:
-        revenue[b.source] += b.price_ht
+        revenue[b.source] += b.revenue_ht  # location + revenus complémentaires
     total_revenue = sum(revenue.values())
     expenses = db.query(Expense).filter(Expense.org_id == org_id, Expense.spent_on >= start.date(),
                                         Expense.spent_on < end.date()).all()
@@ -79,7 +88,7 @@ def compute(db: Session, org_id: int, period: str = "mois") -> dict:
     for v in vehicles:
         mine = [b for b in bookings if b.vehicle_id == v.id]
         hours = sum(_overlap_hours(b, start, elapsed_end) for b in mine)
-        rev = sum(b.price_ht for b in mine if start <= b.starts_at < end)
+        rev = sum(b.revenue_ht for b in mine if start <= b.starts_at < end)
         cost = (_fixed_costs([v], start, elapsed_end) + sum(e.amount for e in expenses if e.vehicle_id == v.id)
                 + sum(_platform_costs(b) for b in mine if start <= b.starts_at < end))
         per_vehicle.append({"vehicle": v, "occupancy": min(100.0, 100 * hours / span_hours), "revenue": rev,
@@ -101,8 +110,8 @@ def compute(db: Session, org_id: int, period: str = "mois") -> dict:
         m_book = [b for b in bookings if m_start <= b.starts_at < m_end]
         m_exp = sum(e.amount for e in db.query(Expense).filter(
             Expense.org_id == org_id, Expense.spent_on >= m_start.date(), Expense.spent_on < m_end.date()))
-        g = sum(b.price_ht for b in m_book if b.source == "getaround")
-        d = sum(b.price_ht for b in m_book if b.source == "direct")
+        g = sum(b.revenue_ht for b in m_book if b.source == "getaround")
+        d = sum(b.revenue_ht for b in m_book if b.source == "direct")
         c = m_exp + _fixed_costs(vehicles, m_start, min(m_end, t)) + sum(_platform_costs(b) for b in m_book)
         months.append({"label": f"{MONTHS[m_start.month - 1]} {m_start.year % 100:02d}", "short": MONTHS[m_start.month - 1],
                        "getaround": g, "direct": d, "revenue": g + d, "costs": c, "margin": g + d - c})
@@ -122,7 +131,9 @@ def compute(db: Session, org_id: int, period: str = "mois") -> dict:
         "costs_share_of_revenue": share(costs, total_revenue),
         # Estimation limitée aux locations : TVA collectée, et TVA déductible sur les frais de service Getaround.
         # La TVA des autres dépenses (saisies HT dans « Coûts ») n'y figure pas.
-        "vat": {"collected": round(sum(b.vat_amount for b in in_period), 2),
+        "extras_ht": sum(b.extras_ht for b in in_period),
+        "extras_by_kind": _extras_by_kind(in_period),
+        "vat": {"collected": round(sum(b.vat_collected for b in in_period), 2),
                 "deductible_fees": round(sum(b.platform_fee_vat for b in in_period if b.source == "getaround"), 2),
                 "payouts": round(sum(b.payout or 0 for b in in_period if b.source == "getaround"), 2)},
         "todo": {

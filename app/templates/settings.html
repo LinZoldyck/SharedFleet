@@ -49,6 +49,19 @@
   <button class="btn">Tester la connexion Getaround</button>
 </form>
 
+<div class="card" id="revenus">
+  <h2>Revenus complémentaires — taux de TVA par type</h2>
+  <p class="help" style="margin-top:-6px">Frais facturés en plus de la location (montants TTC). Le taux est appliqué aux nouvelles lignes ; il reste modifiable ligne par ligne. À valider avec votre comptable.</p>
+  <form method="post" action="/reglages/revenus">
+    <table class="breakdown">{% for key, (label, rate, note) in extra_kinds.items() %}
+      <tr><td><b>{{ label }}</b>{% if note %}<br><small class="muted">{{ note }}</small>{% endif %}</td>
+        <td class="r"><input type="text" name="extra_vat_{{ key }}" value="{{ s['extra_vat_' ~ key] }}" inputmode="decimal" style="width:80px;text-align:right" aria-label="TVA {{ label }}"> %</td></tr>{% endfor %}
+    </table>
+    <label class="check field" style="margin-top:12px"><input type="checkbox" name="getaround_extras_in_payout" {{ 'checked' if s.getaround_extras_in_payout }}> Les revenus complémentaires importés sont versés <b>dans</b> le virement Getaround (ils en sont retirés pour retrouver le prix de la location)</label>
+    <button class="btn primary">Enregistrer</button>
+  </form>
+</div>
+
 <div class="card" id="assistant">
   <h2>Assistant de messagerie (Claude)</h2>
   <form method="post" action="/reglages/assistant">

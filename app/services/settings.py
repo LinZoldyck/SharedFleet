@@ -25,6 +25,12 @@ DEFAULTS = {
     "getaround_block_calendar": True, "getaround_include_insurance": False,
     # Modèle de revenus Getaround (voir services/getaround_money) — en %
     "getaround_fee_rate": "10", "getaround_vat_rate": "20", "getaround_fee_vat_rate": "20",
+    # Revenus complémentaires importés (frais de retard…) : compris dans le virement Getaround
+    "getaround_extras_in_payout": True,
+    # Taux de TVA par type de revenu complémentaire (voir services/extra_revenue)
+    "extra_vat_retard": "20", "extra_vat_km_supplementaires": "20", "extra_vat_carburant": "20",
+    "extra_vat_gestion_amende": "20", "extra_vat_refacturation_amende": "0", "extra_vat_nettoyage": "20",
+    "extra_vat_dommages": "0", "extra_vat_autre": "20",
     "assistant_mode": "draft",  # off | draft (brouillon à valider) | auto (envoi automatique)
     "assistant_instructions": "",
     "code_by_sms": True, "code_by_email": True,  # canaux d'envoi du code d'accès

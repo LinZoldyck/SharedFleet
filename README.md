@@ -134,7 +134,15 @@ Les prix Getaround sont TTC. Pour chaque location, l'application distingue :
 
 Exemple (frais 10 %, TVA 20 %) : location 120 € TTC → CA 100 € HT ; frais 12 € TTC (10 € HT) ; virement 108 €.
 Sans prix ni frais fournis, le prix est reconstitué depuis le virement : (virement + retenues) ÷ (1 − taux de frais).
-Les taux se règlent dans Réglages → Getaround (TVA à 0 si la société n'est pas redevable). Le pilotage affiche une
+Les taux se règlent dans Réglages → Getaround (TVA à 0 si la société n'est pas redevable).
+
+**Revenus complémentaires** (frais de retard, kilomètres supplémentaires, carburant, gestion d'une contravention,
+refacturation d'amende, nettoyage, dommages, autre) : montants TTC, chacun avec son taux de TVA (réglable par type
+dans Réglages → Revenus complémentaires, et ligne par ligne). Ils s'ajoutent au chiffre d'affaires et à la TVA
+collectée. Par l'import : `"revenus_complementaires": [{"type": "retard", "montant": 25, "libelle": "…", "tva": 20}]`,
+compris dans le virement (`montant`), qui en est diminué pour retrouver le prix de la location ; liste absente =
+on garde les précédents, liste vide = on les retire. Sur la fiche d'une location : ajout à la main (revenus perçus
+hors virement, ou location directe : ils figurent alors sur la facture). Le pilotage affiche une
 estimation de la TVA des locations : collectée, déductible sur les frais de service, solde.
 
 **Supprimer une location directe** (administrateurs) : en bas de sa fiche. Suppression définitive de la location,

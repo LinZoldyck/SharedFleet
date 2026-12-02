@@ -48,7 +48,7 @@ def rates(org: Organization) -> tuple[float, float, float]:
 
 
 def compute(org: Organization, payout: float | None = None, gross_ttc: float | None = None,
-            fee_ttc: float | None = None, deductions: float = 0.0) -> Amounts:
+            fee_ttc: float | None = None, deductions: float = 0.0, extras_ttc: float = 0.0) -> Amounts:
     """Reconstitue tous les montants à partir de ce qui est connu (au moins le virement ou le prix TTC).
 
     Priorité aux montants réels : prix TTC et frais de service fournis tels quels ; à défaut, ils sont déduits du
@@ -56,17 +56,20 @@ def compute(org: Organization, payout: float | None = None, gross_ttc: float | N
     """
     fee_rate, vat, fee_vat = rates(org)
     deductions = deductions or 0.0
+    # Revenus complémentaires (frais de retard…) versés dans le même virement : ils ne font pas partie du prix de la
+    # location, on les retire du virement avant de reconstituer ce prix.
+    extras = (extras_ttc or 0.0) if settings.get(org, "getaround_extras_in_payout") else 0.0
     if gross_ttc is None:
         if payout is None:
             raise ValueError("Il faut au moins le virement ou le prix TTC.")
         if fee_ttc is not None:
-            gross_ttc = payout + deductions + fee_ttc
+            gross_ttc = payout - extras + deductions + fee_ttc
         else:
-            gross_ttc = (payout + deductions) / (1 - fee_rate / 100)
+            gross_ttc = (payout - extras + deductions) / (1 - fee_rate / 100)
     if fee_ttc is None:
-        fee_ttc = gross_ttc - deductions - payout if payout is not None else gross_ttc * fee_rate / 100
+        fee_ttc = gross_ttc - deductions - (payout - extras) if payout is not None else gross_ttc * fee_rate / 100
     if payout is None:
-        payout = gross_ttc - fee_ttc - deductions
+        payout = gross_ttc - fee_ttc - deductions + extras
     gross_ttc, fee_ttc = round(gross_ttc, 2), round(fee_ttc, 2)
     # Le TTC fait foi (prix fixé sur Getaround) : le HT est gardé sans arrondi, pour que HT × (1 + TVA) redonne
     # exactement le TTC ; il n'est arrondi qu'à l'affichage.

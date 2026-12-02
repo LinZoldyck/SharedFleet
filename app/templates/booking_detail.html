@@ -55,6 +55,7 @@
       <dt>Chiffre d'affaires</dt><dd class="num"><b>{{ b.price_ht|eur }} HT</b> <small class="muted">+ {{ b.vat_amount|eur }} de TVA collectée ({{ "%g"|format(b.vat_rate) }} %)</small></dd>
       <dt>Frais de service</dt><dd class="num">− {{ (b.platform_fee or 0)|eur }} TTC <small class="muted">soit {{ (b.platform_fee_ht or 0)|eur }} HT + {{ b.platform_fee_vat|eur }} de TVA déductible</small></dd>
       {% if b.deductions %}<dt>Retenues</dt><dd class="num">− {{ b.deductions|eur }} <small class="muted">carburant, frais…</small></dd>{% endif %}
+      {% if b.imported_extras_ttc %}<dt>Revenus complémentaires</dt><dd class="num">+ {{ b.imported_extras_ttc|eur }} TTC <small class="muted">compris dans le virement</small></dd>{% endif %}
       <dt>Virement reçu</dt><dd class="num {{ 'neg' if (b.payout or 0) < 0 }}"><b>{{ (b.payout or 0)|eur }}</b></dd>
       {% else %}
       <dt>Prix HT</dt><dd class="num {{ 'neg' if b.price_ht < 0 }}">{{ b.price_ht|eur }}</dd>
@@ -144,6 +145,28 @@
 {% endif %}
 
 {% if settlement %}{% include "_settlement.html" %}{% endif %}
+
+<div class="card" id="revenus">
+  <h2>Revenus complémentaires {% if b.charges %}<small class="muted" style="font-weight:400">— {{ b.extras_ttc|eur }} TTC, soit {{ b.extras_ht|eur }} HT</small>{% endif %}</h2>
+  {% if b.charges %}
+  <table>{% for c in b.charges %}
+    <tr><td style="padding:7px 0"><b>{{ extra_label(c.kind) }}</b>{% if c.label %} <small class="muted">— {{ c.label }}</small>{% endif %}
+        {% if c.source == "import" %}<span class="badge blue" title="Saisi par l'import Getaround, compris dans le virement">import</span>{% endif %}</td>
+      <td class="r num" style="white-space:nowrap">{{ c.amount_ttc|eur }} TTC<br><small class="muted">{{ c.amount_ht|eur }} HT · TVA {{ "%g"|format(c.vat_rate) }} %</small></td>
+      <td class="r" style="width:1%">{% if user.role != "viewer" %}<form method="post" action="/locations/{{ b.id }}/revenus/{{ c.id }}/supprimer" data-confirm="Supprimer ce revenu ?"><button class="btn small danger" aria-label="Supprimer">✕</button></form>{% endif %}</td></tr>{% endfor %}
+  </table>
+  {% else %}<p class="muted">Frais de retard, kilomètres supplémentaires, carburant, gestion d'une contravention… facturés en plus de la location.</p>{% endif %}
+  {% if user.role != "viewer" %}
+  <form method="post" action="/locations/{{ b.id }}/revenus" class="inline" style="margin-top:12px">
+    <div style="flex:2;min-width:200px"><label for="x_kind">Type</label><select id="x_kind" name="kind">{% for key, (label, rate, note) in extra_kinds.items() %}<option value="{{ key }}">{{ label }} (TVA {{ "%g"|format(extra_vat(key)) }} %)</option>{% endfor %}</select></div>
+    <div style="flex:2"><label for="x_label">Précision <span class="opt">(facultatif)</span></label><input type="text" id="x_label" name="label" placeholder="2 h de retard, avis n° …"></div>
+    <div><label for="x_amount">Montant TTC (€)</label><input type="text" id="x_amount" name="amount" inputmode="decimal" required></div>
+    <div><label for="x_vat">TVA % <span class="opt">(sinon taux du type)</span></label><input type="text" id="x_vat" name="vat" inputmode="decimal"></div>
+    <button class="btn primary">Ajouter</button>
+  </form>
+  <small class="muted">{% if b.source == "getaround" %}Ajoutés ici : revenus perçus <b>en dehors</b> du virement Getaround. Ceux qui arrivent dans le virement se saisissent par l'import.{% else %}Les kilomètres et le carburant sont déjà calculés à la restitution : n'ajoutez ici que ce qui n'y figure pas. Chaque ligne apparaît sur la facture.{% endif %}</small>
+  {% endif %}
+</div>
 
 <div class="grid g2">
   {{ inspection_card("checkin", "État des lieux de départ") }}

@@ -14,9 +14,9 @@ from datetime import datetime
 
 from sqlalchemy.orm import Session
 
-from ..models import Booking, Organization, Vehicle
+from ..models import Booking, BookingCharge, Organization, Vehicle
 from ..timeutil import now, to_local
-from . import getaround_money, settings
+from . import extra_revenue, getaround_money, settings
 from .getaround import normalize_plate, status_for
 
 RENTER_PREFIX, KM_PREFIX = "Locataire : ", "Km parcourus : "
@@ -43,6 +43,7 @@ class Row:
     gross_ttc: float | None = None     # « prix_ttc » : prix de la location TTC, s'il est connu
     fee_ttc: float | None = None       # « frais_service » : frais de service TTC, s'ils sont connus
     amounts: object = None             # montants reconstitués (services/getaround_money.Amounts)
+    extras: list | None = None         # « revenus_complementaires » : [(type, libellé, TTC, TVA)] ; None = absent
     km: int | None = None
     renter: str = ""
     cancelled: bool = False
@@ -109,6 +110,37 @@ def parse(text: str) -> list:
     return data
 
 
+def _extras(org: Organization, value, row: Row) -> list | None:
+    """Lit « revenus_complementaires » : [{"type": "retard", "montant": 25, "libelle": "…", "tva": 20}, …]."""
+    if not isinstance(value, list):
+        row.reasons.append("« revenus_complementaires » doit être une liste [ … ].")
+        return None
+    out = []
+    for n, item in enumerate(value, start=1):
+        where = f"revenus_complementaires n° {n}"
+        if not isinstance(item, dict):
+            row.reasons.append(f"{where} : un objet {{ … }} est attendu.")
+            continue
+        kind = _plain(item.get("type") or "").replace(" ", "_").replace("-", "_")
+        if kind not in extra_revenue.KINDS:
+            row.reasons.append(f"{where} : type « {item.get('type')} » inconnu. Types possibles : "
+                               + ", ".join(extra_revenue.KINDS) + ".")
+            continue
+        amount = _number(item.get("montant"), f"{where} montant", row)
+        if amount is None:
+            if not any(where in r for r in row.reasons):
+                row.reasons.append(f"{where} : « montant » (TTC) est obligatoire.")
+            continue
+        vat = _number(item.get("tva"), f"{where} tva", row)
+        label = str(item.get("libelle") or "").strip()[:200]
+        out.append((kind, label, amount, extra_revenue.vat_for(org, kind) if vat is None else vat))
+    return sorted(out)
+
+
+def _existing_extras(b: Booking) -> list:
+    return sorted((c.kind, c.label, c.amount_ttc, c.vat_rate) for c in b.charges if c.source == "import")
+
+
 def _notes(existing: str, renter: str, km: int | None) -> str:
     """Remplace les lignes gérées par l'import (locataire, km) en conservant toute autre note."""
     kept = [line for line in (existing or "").splitlines() if not line.startswith((RENTER_PREFIX, KM_PREFIX))]
@@ -154,6 +186,8 @@ def plan(db: Session, org: Organization, text: str) -> list[Row]:
         row.deductions = _number(item.get("retenues"), "retenues", row)
         row.gross_ttc = _number(item.get("prix_ttc"), "prix_ttc", row)
         row.fee_ttc = _number(item.get("frais_service"), "frais_service", row)
+        if "revenus_complementaires" in item:
+            row.extras = _extras(org, item.get("revenus_complementaires"), row)
         insurance = _number(item.get("assurance"), "assurance", row)
         row.km = _number(item.get("km"), "km", row, integer=True)
         row.renter = str(item.get("locataire") or "").strip()[:200]
@@ -174,8 +208,11 @@ def plan(db: Session, org: Organization, text: str) -> list[Row]:
         if not row.cancelled:
             # retenues absentes au réimport : on garde celles déjà connues (sinon le prix reconstitué changerait)
             deductions = row.deductions if row.deductions is not None else (row.booking.deductions if row.booking else None)
+            # revenus complémentaires absents au réimport : on garde ceux déjà importés
+            extras_ttc = (sum(e[2] for e in row.extras) if row.extras is not None
+                          else (row.booking.imported_extras_ttc if row.booking else 0.0))
             row.amounts = getaround_money.compute(org, payout=row.payout, gross_ttc=row.gross_ttc, fee_ttc=row.fee_ttc,
-                                                  deductions=deductions or 0.0)
+                                                  deductions=deductions or 0.0, extras_ttc=extras_ttc)
             row.price = row.amounts.ht
             if row.amounts.fee_ttc < 0 or row.amounts.gross_ttc < 0:
                 row.reasons.append("Montants incohérents : avec ce virement, ces retenues et ce prix, les frais de service "
@@ -213,6 +250,8 @@ def _decide(row: Row) -> None:
         changes.append(f"frais de service : {b.platform_fee or 0:.2f} € → {a.fee_ttc:.2f} € TTC")
     if (b.deductions or 0) != a.deductions:
         changes.append(f"retenues : {b.deductions or 0:.2f} € → {a.deductions:.2f} €")
+    if row.extras is not None and _existing_extras(b) != sorted(row.extras):
+        changes.append(f"revenus complémentaires : {b.imported_extras_ttc:.2f} € → {sum(e[2] for e in row.extras):.2f} € TTC")
     if b.notes != _notes(b.notes, row.renter or b.imported_renter, row.km if row.km is not None else b.imported_km):
         changes.append("locataire / km")
     if b.status == "cancelled":
@@ -238,6 +277,12 @@ def apply(db: Session, org: Organization, rows: list[Row]) -> None:
         b.vehicle_id = row.vehicle.id
         b.starts_at, b.ends_at = row.starts_at, row.ends_at
         getaround_money.apply(b, row.amounts)
+        if row.extras is not None:  # remplace les compléments importés ; ceux ajoutés à la main sont conservés
+            for c in [c for c in b.charges if c.source == "import"]:
+                b.charges.remove(c)
+            for kind, label, ttc, vat in row.extras:
+                b.charges.append(BookingCharge(org_id=org.id, kind=kind, label=label, amount_ttc=ttc, vat_rate=vat,
+                                               source="import"))
         b.notes = _notes(b.notes, row.renter or b.imported_renter, row.km if row.km is not None else b.imported_km)
         b.status = status_for(row.starts_at, row.ends_at)  # une ligne « confirmee » réactive une location annulée
     db.commit()
@@ -256,8 +301,11 @@ EXAMPLE = """[
     "plaque": "ER-836-AN",
     "debut": "2026-11-27T12:00",
     "fin": "2026-11-28T22:00",
-    "montant": 85.40,
+    "montant": 110.40,
     "retenues": 0,
+    "revenus_complementaires": [
+      {"type": "retard", "montant": 25.00, "libelle": "Retour 2 h en retard"}
+    ],
     "km": 120,
     "locataire": "Wesilé T.",
     "statut": "confirmee"

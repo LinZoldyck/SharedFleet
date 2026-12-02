@@ -40,6 +40,11 @@ def booking_lines(b: Booking) -> list[dict]:
                  if f["ht"] > 0 else
                  f"Carburant rendu en plus — remboursement ({f['start']} % au départ, {f['end']} % au retour, {str(f['liters']).replace('.', ',')} L)")
         lines.append({"label": label, "quantity": 1, "unit_price": f["ht"], "vat_rate": b.vat_rate})
+    from .extra_revenue import label as extra_label
+
+    for c in b.charges:  # revenus complémentaires, chacun avec son taux de TVA
+        lines.append({"label": extra_label(c.kind) + (f" — {c.label}" if c.label else ""), "quantity": 1,
+                      "unit_price": round(c.amount_ht, 2), "vat_rate": c.vat_rate})
     return lines
 
 

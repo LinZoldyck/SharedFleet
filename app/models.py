@@ -165,6 +165,7 @@ class Booking(Base):
     vehicle: Mapped[Vehicle] = relationship()
     customer: Mapped[Optional[Customer]] = relationship()
     inspections: Mapped[list["Inspection"]] = relationship(back_populates="booking", cascade="all, delete-orphan")
+    charges: Mapped[list["BookingCharge"]] = relationship(order_by="BookingCharge.id", cascade="all, delete-orphan")
     invoices: Mapped[list["Invoice"]] = relationship(back_populates="booking")
 
     def inspection(self, kind: str) -> Optional["Inspection"]:
@@ -205,6 +206,28 @@ class Booking(Base):
         return round(self.price_ttc - self.price_ht, 2)
 
     @property
+    def extras_ht(self) -> float:
+        return sum(c.amount_ht for c in self.charges)
+
+    @property
+    def extras_ttc(self) -> float:
+        return round(sum(c.amount_ttc for c in self.charges), 2)
+
+    @property
+    def imported_extras_ttc(self) -> float:
+        """Revenus complémentaires arrivés dans le virement Getaround (saisis par l'import)."""
+        return round(sum(c.amount_ttc for c in self.charges if c.source == "import"), 2)
+
+    @property
+    def revenue_ht(self) -> float:
+        """Chiffre d'affaires HT complet : location + revenus complémentaires."""
+        return self.price_ht + self.extras_ht
+
+    @property
+    def vat_collected(self) -> float:
+        return round(self.vat_amount + sum(c.vat_amount for c in self.charges), 2)
+
+    @property
     def platform_fee_vat(self) -> float:
         """TVA déductible sur les frais de service Getaround."""
         return round((self.platform_fee or 0) - (self.platform_fee_ht or 0), 2)
@@ -236,6 +259,33 @@ class Booking(Base):
     @property
     def price_ttc(self) -> float:
         return round(self.price_ht * (1 + self.vat_rate / 100), 2)
+
+
+class BookingCharge(Base):
+    """Revenu complémentaire d'une location (frais de retard, km supplémentaires, carburant, gestion d'amende…).
+
+    Montant TTC facturé au locataire ; le taux de TVA est figé sur la ligne (réglage par type à la création).
+    source = "import" : saisi par l'import Getaround, compris dans le virement ; "manual" : ajouté à la main.
+    """
+
+    __tablename__ = "booking_charges"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    org_id: Mapped[int] = mapped_column(ForeignKey("organizations.id"), index=True)
+    booking_id: Mapped[int] = mapped_column(ForeignKey("bookings.id"), index=True)
+    kind: Mapped[str] = mapped_column(String(30))  # voir services/extra_revenue.KINDS
+    label: Mapped[str] = mapped_column(String(200), default="")
+    amount_ttc: Mapped[float] = mapped_column(Float)
+    vat_rate: Mapped[float] = mapped_column(Float, default=20)
+    source: Mapped[str] = mapped_column(String(10), default="manual")  # manual | import
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+
+    @property
+    def amount_ht(self) -> float:
+        return self.amount_ttc / (1 + (self.vat_rate or 0) / 100)
+
+    @property
+    def vat_amount(self) -> float:
+        return round(self.amount_ttc - self.amount_ht, 2)
 
 
 class Inspection(Base):

@@ -28,7 +28,7 @@
 
 <div class="grid g4">
   <div class="card kpi"><div class="label">Chiffre d'affaires</div><div class="value">{{ d.revenue|eur(0) }}</div>
-    <div class="hint">{{ d.bookings_count }} location(s) · {{ "%.0f"|format(d.direct_share) }} % en direct</div></div>
+    <div class="hint">{{ d.bookings_count }} location(s) · {{ "%.0f"|format(d.direct_share) }} % en direct{% if d.extras_ht %} · dont {{ d.extras_ht|eur(0) }} de revenus complémentaires{% endif %}</div></div>
   <div class="card kpi"><div class="label">Coûts</div><div class="value">{{ d.costs|eur(0) }}</div>
     <div class="hint">{{ d.fixed_costs|eur(0) }} fixes · {{ d.variable_costs|eur(0) }} variables{% if d.costs_share_of_revenue is not none %} · {{ pct(d.costs_share_of_revenue) }} du CA{% endif %}</div></div>
   <div class="card kpi"><div class="label">Marge</div><div class="value {{ 'neg' if d.margin < 0 }}">{{ d.margin|eur(0) }}</div>
@@ -78,12 +78,20 @@
     </div>
   </div>
 </div>
+{% if d.extras_by_kind %}
+<div class="card">
+  <h2>Revenus complémentaires <small class="muted" style="font-weight:400">— HT, compris dans le chiffre d'affaires</small></h2>
+  <table class="breakdown">{% for kind, amount in d.extras_by_kind|dictsort(by="value", reverse=true) %}
+    <tr><td>{{ kind }}</td><td class="r num">{{ amount|eur(0) }}</td><td class="r share">{{ pct(100 * amount / d.revenue if d.revenue > 0 else none) }} du CA</td></tr>{% endfor %}
+  </table>
+</div>
+{% endif %}
 {% set v = d.vat %}
 <div class="card">
   <h2>TVA sur les locations <small class="muted" style="font-weight:400">— estimation pour la période</small></h2>
   <div class="grid g4" style="margin:0">
     <div class="kpi"><div class="label">TVA collectée</div><div class="value" style="font-size:1.3rem">{{ v.collected|eur(0) }}</div>
-      <div class="hint">sur le CA des locations (directes et Getaround)</div></div>
+      <div class="hint">sur les locations et revenus complémentaires</div></div>
     <div class="kpi"><div class="label">TVA déductible</div><div class="value" style="font-size:1.3rem">{{ v.deductible_fees|eur(0) }}</div>
       <div class="hint">sur les frais de service Getaround</div></div>
     <div class="kpi"><div class="label">Solde à reverser</div><div class="value" style="font-size:1.3rem">{{ (v.collected - v.deductible_fees)|eur(0) }}</div>
