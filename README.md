@@ -218,6 +218,22 @@ chiffrés. Restera à faire : PostgreSQL à la place de SQLite, stockage objet p
 séparée, abonnement et paiement, réinitialisation de mot de passe par e-mail, autres banques / outils de
 facturation, publication de l'extension sur le Chrome Web Store.
 
+## Logo et icônes
+
+Tous les fichiers sont dans `app/static/brand/` :
+
+| Fichier | Usage |
+|---|---|
+| `logo.svg` / `logo-dark.svg` | logo complet (fond clair / sombre) |
+| `logo-mark.svg`, `logo-mark-1024.png` | symbole seul |
+| `logo-1200.png` | logo complet en PNG, fond transparent |
+| `favicon.svg`, `favicon-*.png`, `favicon.ico` | icône d'onglet (version simplifiée, lisible à 16 px) |
+| `apple-touch-icon.png`, `icon-192.png`, `icon-512.png`, `site.webmanifest` | icône d'écran d'accueil (iPhone, Android) |
+
+Les icônes sont déclarées dans `app/templates/_head_icons.html`, inclus par toutes les pages. Pour changer d'icône,
+remplacez ces fichiers en gardant leurs noms, puis passez `?v=1` à `?v=2` dans ce fichier : les navigateurs gardent
+longtemps l'ancienne icône en mémoire.
+
 ## Développement
 
 ```bash

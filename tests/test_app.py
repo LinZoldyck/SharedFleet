@@ -163,3 +163,15 @@ def test_dashboard_and_all_pages_render(client, fleet, db):
     d = dashboard.compute(db, vehicle.org_id, "annee")
     assert d["revenue"] == 90 and d["variable_costs"] == 60 and d["bookings_count"] == 1
     assert 0 < d["occupancy"] <= 100 and d["margin"] < 90
+
+
+def test_app_icons_are_served_and_declared(client):
+    c = new_client()
+    r = c.get("/favicon.ico")
+    assert r.status_code == 200 and r.headers["content-type"] == "image/x-icon" and r.content[:4] == b"\x00\x00\x01\x00"
+    for path in ("/static/brand/favicon.svg", "/static/brand/favicon-32.png", "/static/brand/apple-touch-icon.png",
+                 "/static/brand/icon-192.png", "/static/brand/icon-512.png", "/static/brand/site.webmanifest",
+                 "/static/brand/logo.svg", "/static/brand/logo-mark.svg"):
+        assert c.get(path).status_code == 200, path
+    for page in (c.get("/connexion").text, c.get("/acces").text, client.get("/vehicules").text):
+        assert 'rel="icon" href="/static/brand/favicon.svg' in page and 'rel="apple-touch-icon"' in page

@@ -4,10 +4,11 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}SharedFleet{% endblock %}</title>
 <link rel="stylesheet" href="/static/app.css">
+{% include "_head_icons.html" %}
 </head>
 <body>
 <div class="center"><div class="auth">
-  <div class="brand">{{ icon("logo") }}<span>SharedFleet</span></div>
+  <div class="brand"><img src="/static/brand/logo.svg?v=1" alt="SharedFleet" width="220" height="47"></div>
   {% for kind, text in flashes %}<div class="flash {{ kind }}" role="status">{{ text }}</div>{% endfor %}
   {% block content %}{% endblock %}
 </div></div>

@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 64" role="img" aria-label="SharedFleet">
+  <title>SharedFleet</title>
+  <rect width="64" height="64" rx="15" fill="#4f46e5"/>
+  <!-- utilitaire vu de profil : caisse + cabine avec pare-brise incliné -->
+  <path d="M9 25.5Q9 22 12.5 22H38.5L46.5 30.5H50Q55 30.5 55 35.5V42.5H9Z" fill="#fff"/>
+  <path d="M40.5 25.2L45.4 30.5H40.5Z" fill="#4f46e5"/>
+  <!-- symbole de partage dans la caisse -->
+  <g fill="#4f46e5" stroke="#4f46e5" stroke-width="1.6" stroke-linecap="round">
+    <path d="M17.5 32.3L28.5 27.3M17.5 32.3L28.5 37.3" fill="none"/>
+    <circle cx="17.5" cy="32.3" r="2.6" stroke="none"/>
+    <circle cx="28.5" cy="27.3" r="2.6" stroke="none"/>
+    <circle cx="28.5" cy="37.3" r="2.6" stroke="none"/>
+  </g>
+  <!-- roues, détachées de la carrosserie par un liseré -->
+  <g fill="#fff" stroke="#4f46e5" stroke-width="3">
+    <circle cx="19" cy="43" r="5.2"/><circle cx="45" cy="43" r="5.2"/>
+  </g>
+  <g fill="#4f46e5"><circle cx="19" cy="43" r="1.7"/><circle cx="45" cy="43" r="1.7"/></g>
+
+  <text x="78" y="43" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif" font-size="32" font-weight="700" letter-spacing="-0.5"><tspan fill="#ffffff">Shared</tspan><tspan fill="#6366f1">Fleet</tspan></text>
+</svg>

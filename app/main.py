@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import PlainTextResponse
+from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
@@ -70,6 +70,13 @@ async def http_error(request: Request, exc: HTTPException):
     if request.url.path.startswith(("/api/", "/webhooks/")):
         return PlainTextResponse(str(exc.detail), status_code=exc.status_code)
     return render(request, "error.html", status_code=exc.status_code, code=exc.status_code, detail=exc.detail)
+
+
+@app.get("/favicon.ico", include_in_schema=False)
+def favicon():
+    """Les navigateurs demandent cette adresse d'office, même sans balise <link>."""
+    return FileResponse(Path(__file__).parent / "static" / "brand" / "favicon.ico", media_type="image/x-icon",
+                        headers={"Cache-Control": "public, max-age=604800"})
 
 
 @app.get("/sante", include_in_schema=False)

@@ -24,6 +24,7 @@ small, .muted { color: var(--muted); }
 .side { background: #0f172a; color: #cbd5e1; padding: 18px 12px; display: flex; flex-direction: column; gap: 2px; position: sticky; top: 0; height: 100vh; }
 .brand { display: flex; align-items: center; gap: 10px; color: #fff; font-weight: 700; font-size: 1.05rem; padding: 4px 10px 16px; }
 .brand svg { width: 28px; height: 28px; }
+.brand img { display: block; flex: none; border-radius: 8px; }
 .side a.nav { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 10px; color: #cbd5e1; font-weight: 500; }
 .side a.nav:hover { background: rgba(255, 255, 255, .07); text-decoration: none; }
 .side a.nav.on { background: var(--accent); color: #fff; }
