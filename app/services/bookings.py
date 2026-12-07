@@ -39,10 +39,12 @@ def _code_email(org: Organization, booking: Booking):
     v, c = booking.vehicle, booking.customer
     when = f"{booking.starts_at:%d/%m/%Y à %Hh%M}"
     url = f"{config.BASE_URL}/acces"
+    link = f"{url}?code={booking.access_code}"  # code pré-rempli : le client n'a plus qu'à valider
     hello = f"Bonjour {c.first_name}," if c.first_name else "Bonjour,"
     lines = [hello, "", f"Votre location du {v.brand} {v.model} ({v.plate}) commence le {when}.".replace("  ", " "), "",
              f"Votre code d'accès : {booking.access_code}", "",
-             f"1. Ouvrez {url} sur votre téléphone et saisissez ce code.",
+             f"1. Ouvrez ce lien sur votre téléphone : {link}",
+             "   (ou ouvrez " + url + " et saisissez le code).",
              "2. Le code de la boîte à clés s'affiche : récupérez les clés.",
              "3. Faites l'état des lieux de départ (photos, kilométrage, carburant).", ""]
     if v.address:
@@ -59,7 +61,10 @@ def _code_email(org: Organization, booking: Booking):
 <p style="margin:0 0 16px">Votre location du <b>{e(f"{v.brand} {v.model}".strip() or v.name)}</b> ({e(v.plate)}) commence le <b>{e(when)}</b>.</p>
 <div style="font-size:13px;color:#64748b;margin-bottom:6px">Votre code d'accès</div>
 <div style="font-family:Courier New,monospace;font-size:34px;font-weight:bold;letter-spacing:8px;text-align:center;background:#eef2ff;color:#4f46e5;border-radius:12px;padding:16px 8px">{e(booking.access_code)}</div>
-<p style="text-align:center;margin:20px 0"><a href="{e(url)}" style="background:#4f46e5;color:#ffffff;text-decoration:none;font-weight:bold;padding:13px 22px;border-radius:12px;display:inline-block">Accéder à ma location</a></p>
+<table role="presentation" cellpadding="0" cellspacing="0" align="center" style="margin:20px auto 8px"><tr>
+<td align="center" bgcolor="#4f46e5" style="background:#4f46e5;border-radius:12px"><a href="{e(link)}" target="_blank" style="display:block;padding:13px 22px;color:#ffffff;text-decoration:none;font-weight:bold;font-size:16px;border-radius:12px">Accéder à ma location</a></td>
+</tr></table>
+<p style="text-align:center;margin:0 0 20px;font-size:13px;color:#64748b">Le bouton ne fonctionne pas ? Ouvrez ce lien :<br><a href="{e(link)}" target="_blank" style="color:#4f46e5;text-decoration:underline;word-break:break-all">{e(url)}</a></p>
 <ol style="padding-left:20px;margin:0 0 16px;line-height:1.6">
 <li>Saisissez le code sur la page de votre location.</li><li>Le code de la boîte à clés s'affiche : récupérez les clés.</li>
 <li>Faites l'état des lieux de départ (photos, kilométrage, carburant).</li></ol>

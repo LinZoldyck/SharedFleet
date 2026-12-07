@@ -241,6 +241,13 @@ def test_access_code_email_goes_through_graph(client, fleet, db, ms, monkeypatch
     logo = message["attachments"][0]
     assert logo["isInline"] is True and logo["contentId"] == "logo" and base64.b64decode(logo["contentBytes"])[:3] == b"\xff\xd8\xff"
     assert vehicle.lock_code not in message["body"]["content"]
+    # Bouton « table » compatible iPhone + lien texte de secours, code pré-rempli
+    code = db.query(Booking).one().access_code
+    html = message["body"]["content"]
+    assert html.count(f'/acces?code={code}"') == 2 and 'bgcolor="#4f46e5"' in html and "Le bouton ne fonctionne pas" in html
+    page = client.get(f"/acces?code={code}")
+    assert f'value="{code}"' in page.text
+    assert 'value=""' in client.get("/acces?code=<script>").text
     assert svc.code_history(db, db.query(Booking).one())[0]["ok"]
 
 

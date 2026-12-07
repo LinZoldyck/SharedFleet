@@ -35,7 +35,8 @@ def portal_booking(request: Request, db: Session = Depends(get_db)) -> Booking:
 def code_page(request: Request):
     if request.session.get("portal_code"):
         return redirect("/acces/location")
-    return render(request, "portal/code.html")
+    code = "".join(ch for ch in request.query_params.get("code", "") if ch.isdigit())[:6]
+    return render(request, "portal/code.html", code=code)
 
 
 @router.post("")
