@@ -110,3 +110,47 @@ def test_invoice_without_deductions_survives_next_sync(client, fleet, db, monkey
     db.expire_all()
     b = db.query(Booking).one()
     assert (b.price_ttc, b.platform_fee, b.payout) == (101.0, 10.10, 244.90)
+
+
+def charges(b):
+    return sorted((c.kind, c.amount_ttc, c.vat_rate) for c in b.charges)
+
+
+def test_insurance_ignored_when_option_off(client, fleet, db, monkeypatch):
+    org = setup(monkeypatch, db, WithInvoices(now() - timedelta(days=3), now() - timedelta(days=2), invoices=()))
+    getaround.sync_all(db, org)
+    b = db.query(Booking).one()
+    assert b.price_ttc == 120.50 and b.charges == []
+
+
+def test_insurance_is_a_separate_extra_before_and_after_invoice(client, fleet, db, monkeypatch):
+    fake = WithInvoices(now() - timedelta(days=3), now() - timedelta(days=2), invoices=())
+    org = setup(monkeypatch, db, fake)
+    settings.update(org, {"getaround_include_insurance": True})
+    db.commit()
+    getaround.sync_all(db, org)  # sans facture : prix de la location + assurance à part (pas de frais de service dessus)
+    b = db.query(Booking).one()
+    assert b.price_ttc == 120.50 and b.platform_fee == 12.05 and charges(b) == [("assurance", 8.0, 0.0)]
+    assert b.payout == round(120.50 - 12.05 + 8.0, 2)
+    getaround.sync_all(db, org)  # resynchro : pas de doublon
+    db.expire_all()
+    assert len(db.query(Booking).one().charges) == 1
+    # la facture arrive : montants réels + assurance lue sur la location, ajoutée au virement
+    fake.invoices[INVOICE["id"]] = INVOICE
+    getaround.sync_all(db, org)
+    db.expire_all()
+    b = db.query(Booking).one()
+    assert b.price_ttc == 101.0 and b.payout == 216.24
+    assert charges(b) == [("assurance", 8.0, 0.0), ("forfait_km", 147.0, 20.0), ("km_supplementaires", 7.14, 20.0)]
+
+
+def test_insurance_line_in_invoice_is_not_doubled(client, fleet, db, monkeypatch):
+    with_ins = {**INVOICE, "total_price": INVOICE["total_price"] - 800,
+                "charges": INVOICE["charges"] + [{"type": "insurance_fee_payout", "amount": 800}]}
+    fake = WithInvoices(now() - timedelta(days=3), now() - timedelta(days=2), invoices=(with_ins,))
+    org = setup(monkeypatch, db, fake)
+    settings.update(org, {"getaround_include_insurance": True})
+    db.commit()
+    getaround.sync_all(db, org)
+    b = db.query(Booking).one()
+    assert b.payout == 216.24 and [c.kind for c in b.charges].count("assurance") == 1

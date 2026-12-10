@@ -233,9 +233,15 @@ def sync_rental(db: Session, org: Organization, api: GetaroundClient, rental_id,
     booking.starts_at, booking.ends_at = to_local(r["starts_at"]), to_local(r["ends_at"])
     # montants réels (facture Getaround, ou virement importé avec ses retenues) : priment sur le prix de la location
     if booking.deductions is None and not booking.getaround_invoices:
-        cents = (r.get("price") or 0) + ((r.get("insurance_fee") or 0) if settings.get(org, "getaround_include_insurance") else 0)
         # « price » = prix fixé par le propriétaire, TTC, en centimes : base du chiffre d'affaires (frais déduits ensuite)
-        getaround_money.apply(booking, getaround_money.compute(org, gross_ttc=cents / 100))
+        lines = insurance_lines(org, r)
+        for c in [c for c in booking.charges if c.source == "getaround"]:
+            booking.charges.remove(c)
+        for kind, label, ttc, vat in lines:
+            booking.charges.append(BookingCharge(org_id=org.id, kind=kind, label=label, amount_ttc=ttc, vat_rate=vat,
+                                                 source="getaround"))
+        getaround_money.apply(booking, getaround_money.compute(org, gross_ttc=(r.get("price") or 0) / 100,
+                                                               extras_ttc=sum(e[2] for e in lines)))
     known = booking.customer and booking.customer.getaround_user_id == r.get("user_id")
     if not known:  # conducteur déjà connu : inutile de le recharger à chaque synchronisation
         try:
@@ -522,7 +528,7 @@ CHARGE_KINDS = {                          # lignes connues → type de revenu co
     "extra_distance_payment": "km_supplementaires",
     "driver_gas_compensation": "carburant",
 }
-CHARGE_HINTS = (("late", "retard"), ("gas", "carburant"), ("fuel", "carburant"), ("distance", "km_supplementaires"),
+CHARGE_HINTS = (("insurance", "assurance"), ("late", "retard"), ("gas", "carburant"), ("fuel", "carburant"), ("distance", "km_supplementaires"),
                 ("mileage", "km_supplementaires"), ("clean", "nettoyage"), ("damage", "dommages"),
                 ("deductible", "dommages"), ("fine", "refacturation_amende"), ("ticket", "refacturation_amende"))
 
@@ -532,7 +538,17 @@ def charge_kind(charge_type: str) -> str:
     return CHARGE_KINDS.get(t) or next((k for hint, k in CHARGE_HINTS if hint in t), "autre")
 
 
-def invoice_amounts(org: Organization, invoices: list[dict]) -> tuple[getaround_money.Amounts, list[tuple]]:
+def insurance_lines(org: Organization, rental: dict | None) -> list[tuple]:
+    """Assurance payée par le locataire (« insurance_fee » de la location), comptée comme revenu complémentaire
+    « Reversement d'assurance » si l'option est cochée. Elle ne figure pas dans les factures propriétaire."""
+    cents = (rental or {}).get("insurance_fee") or 0
+    if not cents or not settings.get(org, "getaround_include_insurance"):
+        return []
+    return [("assurance", f"{extra_revenue.label('assurance')} (Getaround : insurance_fee)", round(cents / 100, 2),
+             extra_revenue.vat_for(org, "assurance"))]
+
+
+def invoice_amounts(org: Organization, invoices: list[dict], rental: dict | None = None) -> tuple[getaround_money.Amounts, list[tuple]]:
     """Additionne les factures d'une location. Lignes positives hors prix = revenus complémentaires ; lignes négatives
     hors frais de service = retenues. Retourne (montants, [(type, libellé, TTC, TVA)])."""
     gross = fee = deductions = 0.0
@@ -552,14 +568,18 @@ def invoice_amounts(org: Organization, invoices: list[dict]) -> tuple[getaround_
                 extras[(kind, label)] = extras.get((kind, label), 0.0) + amount
     lines = sorted((kind, label, round(ttc, 2), extra_revenue.vat_for(org, kind)) for (kind, label), ttc in extras.items())
     payout = -sum((inv.get("total_price") or 0) for inv in invoices) / 100
+    if not any(kind == "assurance" for kind, *_ in lines):  # assurance absente des factures : lue sur la location
+        insurance = insurance_lines(org, rental)
+        lines += insurance
+        payout += sum(e[2] for e in insurance)
     amounts = getaround_money.compute(org, payout=round(payout, 2), gross_ttc=round(gross, 2), fee_ttc=round(fee, 2),
                                       deductions=round(deductions, 2), extras_ttc=sum(e[2] for e in lines))
     return amounts, lines
 
 
-def apply_invoices(db: Session, org: Organization, booking: Booking, invoices: list[dict]) -> None:
+def apply_invoices(db: Session, org: Organization, booking: Booking, invoices: list[dict], rental: dict | None = None) -> None:
     """Montants réels des factures : remplacent prix / frais / retenues et les revenus complémentaires importés."""
-    amounts, lines = invoice_amounts(org, invoices)
+    amounts, lines = invoice_amounts(org, invoices, rental)
     getaround_money.apply(booking, amounts)
     for c in [c for c in booking.charges if c.source in ("import", "getaround")]:
         booking.charges.remove(c)  # les frais ajoutés à la main sont conservés
@@ -594,8 +614,9 @@ def sync_invoices(db: Session, org: Organization, api: GetaroundClient, days_bac
                 log.warning("Facture de la location %s : location illisible (%s)", rid, exc)
             if not booking:
                 continue
-        previous = [api.invoice(int(i)) for i in booking.getaround_invoices.split(",") if i]
-        apply_invoices(db, org, booking, previous + invoices)
+        previous = [api.invoice(int(i)) for i in (booking.getaround_invoices or "").split(",") if i]
+        rental = api.rental(rid) if settings.get(org, "getaround_include_insurance") else None
+        apply_invoices(db, org, booking, previous + invoices, rental)
         updated += 1
     db.commit()
     return updated

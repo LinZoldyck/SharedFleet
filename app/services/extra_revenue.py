@@ -17,6 +17,9 @@ KINDS: dict[str, tuple[str, float, str]] = {
                              "Montant de l'amende lui-même : débours, hors TVA s'il est refacturé à l'identique."),
     "nettoyage": ("Frais de nettoyage", 20.0, "Complément de prix : soumis à TVA."),
     "dommages": ("Dommages / franchise", 0.0, "Indemnité réparant un préjudice : souvent hors champ de la TVA."),
+    "assurance": ("Reversement d'assurance", 0.0,
+                  "Part d'assurance payée par le locataire et reversée par Getaround : opération d'assurance, en "
+                  "général exonérée de TVA (à confirmer avec votre comptable)."),
     "autre": ("Autre revenu complémentaire", 20.0, ""),
 }
 SETTING = "extra_vat_{}"
