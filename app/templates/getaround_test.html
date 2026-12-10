@@ -2,7 +2,7 @@
 {% block title %}Test Getaround · SharedFleet{% endblock %}
 {% block content %}
 <div class="head"><div><h1>Test de la connexion Getaround</h1><div class="sub">Chaque étape est vérifiée dans l'ordre ; le test s'arrête à la première qui bloque.</div></div>
-  <a class="btn" href="/reglages#getaround">Retour aux réglages</a></div>
+  <div><a class="btn" href="/reglages-getaround-explorer">Données brutes</a> <a class="btn" href="/reglages#getaround">Retour aux réglages</a></div></div>
 <div class="card">
   {% for st in steps %}
   <div style="display:flex;gap:12px;padding:12px 0;{{ 'border-top:1px solid var(--line)' if not loop.first }}">

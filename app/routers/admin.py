@@ -104,6 +104,24 @@ def getaround_test(request: Request, user: User = Depends(admin), db: Session = 
     return render(request, "getaround_test.html", steps=getaround.diagnose(db, user.org))
 
 
+@router.get("/reglages-getaround-explorer")
+def getaround_explorer(request: Request, location: str = "", jours: int = 30, user: User = Depends(admin)):
+    """Données brutes de l'API Getaround (lecture seule) : pour voir où figurent les frais supplémentaires."""
+    import json
+
+    from ..services import getaround
+    data, error, rental_id = None, "", "".join(ch for ch in location if ch.isdigit())
+    jours = max(1, min(jours, 365))
+    if "location" in request.query_params:
+        try:
+            data = getaround.explore(user.org, rental_id, jours)
+        except getaround.GetaroundError as exc:
+            error = str(exc)
+    pretty = lambda v: json.dumps(v, ensure_ascii=False, indent=2)  # noqa: E731
+    return render(request, "getaround_explorer.html", data=data, error=error, rental_id=rental_id, jours=jours,
+                  pretty=pretty)
+
+
 @router.post("/reglages-microsoft/connexion")
 def microsoft_login(request: Request, user: User = Depends(admin)):
     """Étape 1 : Microsoft fournit un code que l'utilisateur saisit sur microsoft.com/devicelogin."""

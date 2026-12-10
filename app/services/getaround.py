@@ -8,6 +8,7 @@ Connect se fait uniquement dans l'application Getaround du locataire.
 import hashlib
 import hmac
 import logging
+import json
 import re
 import threading
 import time
@@ -459,3 +460,44 @@ def diagnose(db: Session, org: Organization, days_back: int = BOOKED_DAYS_BACK, 
         step(False, "Conclusion", "Les locations sont visibles mais pas les fiches des voitures : le jeton n'a pas tous les "
              "droits. Demandez à Getaround un accès complet à l'API propriétaire pour ce compte.")
     return steps
+
+
+def explore(org: Organization, rental_id: str = "", days: int = 30, limit: int = 5) -> dict:
+    """Lecture seule : contenu brut renvoyé par l'API (location et factures), pour repérer où figurent les frais
+    supplémentaires (km, carburant, retard…). N'écrit rien en base et n'appelle que des GET."""
+    api, t = client_for(org), now()
+    if not api:
+        raise GetaroundError("Aucun jeton Getaround enregistré.")
+    out: dict = {"rental": None, "invoices": [], "total": 0, "keys": []}
+    if rental_id:
+        out["rental"] = api.rental(rental_id)
+    ids = sorted(api.invoice_ids(t - timedelta(days=days), t), reverse=True)
+    out["total"] = len(ids)
+    others = []
+    for iid in ids[:50]:  # 50 factures lues au plus : reste loin de la limite de 100 appels / minute
+        if len(out["invoices"]) >= limit:
+            break
+        inv = api.invoice(iid)
+        if rental_id and str(rental_id) not in json.dumps(inv):
+            others.append(inv)
+            continue
+        out["invoices"].append(inv)
+    # aucune facture ne cite cette location : on montre les plus récentes, pour voir quand même leur structure
+    out["matched"] = bool(out["invoices"]) or not rental_id
+    if not out["invoices"]:
+        out["invoices"] = others[:limit]
+    keys: dict[str, None] = {}
+
+    def walk(value, path=""):
+        if isinstance(value, dict):
+            for k, v in value.items():
+                walk(v, f"{path}.{k}" if path else k)
+        elif isinstance(value, list):
+            for v in value:
+                walk(v, f"{path}[]")
+        else:
+            keys[path] = None
+    for inv in out["invoices"]:
+        walk(inv)
+    out["keys"] = list(keys)
+    return out

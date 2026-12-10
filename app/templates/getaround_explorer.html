@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Données brutes Getaround · SharedFleet{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Données brutes Getaround</h1><div class="sub">Lecture seule : rien n'est modifié, ni dans SharedFleet ni sur Getaround. Sert à repérer où l'API indique les frais supplémentaires (km, carburant, retard…).</div></div>
+  <a class="btn" href="/reglages#getaround">Retour aux réglages</a></div>
+<form class="card" method="get" action="/reglages-getaround-explorer">
+  <div class="grid2">
+    <div><label for="location">N° de location Getaround (facultatif)</label>
+      <input id="location" name="location" value="{{ rental_id }}" inputmode="numeric" placeholder="ex. 123456">
+      <div class="help">Choisissez une location où vous avez facturé des frais (carburant, km…).</div></div>
+    <div><label for="jours">Factures émises sur les … derniers jours</label>
+      <input id="jours" name="jours" type="number" min="1" max="365" value="{{ jours }}"></div>
+  </div>
+  <div class="actions"><button class="btn primary">Afficher</button></div>
+</form>
+{% if error %}<div class="card"><span class="badge red">Erreur</span> {{ error }}</div>{% endif %}
+{% if data %}
+  {% if data.rental %}<div class="card"><h2>Location {{ rental_id }}</h2><pre class="mono" style="white-space:pre-wrap;word-break:break-word;font-size:.8rem;max-height:480px;overflow:auto">{{ pretty(data.rental) }}</pre></div>{% endif %}
+  <div class="card"><h2>Factures</h2>
+    <p class="muted">{{ data.total }} facture(s) sur la période ; {{ data.invoices|length }} affichée(s){% if rental_id and data.matched %} pour cette location{% endif %} (5 au plus).</p>
+    {% if not data.matched %}<p><span class="badge">Info</span> Aucune facture ne cite la location {{ rental_id }} : voici les plus récentes, pour voir leur structure.</p>{% endif %}
+    {% if data.keys %}<details><summary>Champs présents ({{ data['keys']|length }})</summary><ul class="mono" style="font-size:.8rem">{% for k in data['keys'] %}<li>{{ k }}</li>{% endfor %}</ul></details>{% endif %}
+    {% for inv in data.invoices %}<h3>Facture {{ inv.id }}</h3><pre class="mono" style="white-space:pre-wrap;word-break:break-word;font-size:.8rem;max-height:480px;overflow:auto">{{ pretty(inv) }}</pre>{% endfor %}
+  </div>
+{% endif %}
+{% endblock %}
