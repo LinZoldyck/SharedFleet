@@ -19,7 +19,7 @@ SECTIONS = {
     "societe": ("company_name", "company_address", "company_postal_code", "company_city", "company_siret",
                 "company_vat", "company_phone", "company_email", "contract_terms"),
     "getaround": ("getaround_token", "getaround_webhook_secret", "getaround_fee_rate", "getaround_vat_rate",
-                  "getaround_fee_vat_rate"),
+                  "getaround_fee_vat_rate", "getaround_insurance_since"),
     "assistant": ("anthropic_api_key", "assistant_mode", "assistant_instructions"),
     "revenus": tuple(extra_revenue.SETTING.format(k) for k in extra_revenue.KINDS),
     "email": ("email_provider", "ms_client_id", "ms_tenant", "ms_method", "smtp_host", "smtp_port", "smtp_security", "smtp_user", "smtp_password", "email_from",

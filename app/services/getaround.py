@@ -544,6 +544,9 @@ def insurance_lines(org: Organization, rental: dict | None) -> list[tuple]:
     cents = (rental or {}).get("insurance_fee") or 0
     if not cents or not settings.get(org, "getaround_include_insurance"):
         return []
+    since = str(settings.get(org, "getaround_insurance_since") or "").strip()
+    if since and rental.get("starts_at") and f"{to_local(rental['starts_at']):%Y-%m-%d}" < since:
+        return []  # location antérieure à l'activation du reversement
     return [("assurance", f"{extra_revenue.label('assurance')} (Getaround : insurance_fee)", round(cents / 100, 2),
              extra_revenue.vat_for(org, "assurance"))]
 

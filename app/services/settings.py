@@ -22,7 +22,7 @@ DEFAULTS = {
     "company_name": "", "company_address": "", "company_postal_code": "", "company_city": "",
     "company_siret": "", "company_vat": "", "company_phone": "", "company_email": "",
     "logo_path": "", "contract_terms": DEFAULT_TERMS,
-    "getaround_block_calendar": True, "getaround_include_insurance": False,
+    "getaround_block_calendar": True, "getaround_include_insurance": False, "getaround_insurance_since": "",
     # Modèle de revenus Getaround (voir services/getaround_money) — en %
     "getaround_fee_rate": "10", "getaround_vat_rate": "20", "getaround_fee_vat_rate": "20",
     # Revenus complémentaires importés (frais de retard…) : compris dans le virement Getaround

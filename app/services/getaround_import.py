@@ -9,7 +9,7 @@ aucun blocage du calendrier Getaround, aucune facture.
 """
 import json
 import unicodedata
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 
 from sqlalchemy.orm import Session
@@ -215,8 +215,14 @@ def plan(db: Session, org: Organization, text: str) -> list[Row]:
         if row.starts_at and row.ends_at and row.ends_at <= row.starts_at:
             row.reasons.append("« fin » doit être postérieure à « debut ».")
         if amount is not None:
-            # Même règle que la synchro API : l'assurance ne compte dans le revenu que si l'option est cochée
-            row.payout = round(amount + ((insurance or 0) if with_insurance else 0), 2)
+            row.payout = round(amount, 2)
+        # Même règle que la synchro API : assurance = revenu complémentaire « Reversement d'assurance », seulement si
+        # l'option est cochée et pour les locations qui commencent après l'activation du reversement. « montant » ne la
+        # contient pas : elle s'ajoute au virement sans changer le prix de la location.
+        since = str(settings.get(org, "getaround_insurance_since") or "").strip()
+        ins_line = (("assurance", f"{extra_revenue.label('assurance')} (import)", round(insurance, 2),
+                     extra_revenue.vat_for(org, "assurance"))
+                    if with_insurance and insurance and row.starts_at and f"{row.starts_at:%Y-%m-%d}" >= since else None)
         if row.reasons:
             continue  # ligne en erreur : rien ne sera créé ni modifié
         seen.add(row.getaround_id)
@@ -231,10 +237,15 @@ def plan(db: Session, org: Organization, text: str) -> list[Row]:
             # retenues absentes au réimport : on garde celles déjà connues (sinon le prix reconstitué changerait)
             deductions = row.deductions if row.deductions is not None else (row.booking.deductions if row.booking else None)
             # revenus complémentaires absents au réimport : on garde ceux déjà importés
-            extras_ttc = (sum(e[2] for e in row.extras) if row.extras is not None
-                          else (row.booking.imported_extras_ttc if row.booking else 0.0))
+            extras = row.extras if row.extras is not None else (_existing_extras(row.booking) if row.booking else [])
+            if ins_line:
+                extras = row.extras = [e for e in extras if e[0] != "assurance"] + [ins_line]
+            insurance_ttc = sum(e[2] for e in extras if e[0] == "assurance")
             row.amounts = getaround_money.compute(org, payout=row.payout, gross_ttc=row.gross_ttc, fee_ttc=row.fee_ttc,
-                                                  deductions=deductions or 0.0, extras_ttc=extras_ttc)
+                                                  deductions=deductions or 0.0,
+                                                  extras_ttc=sum(e[2] for e in extras if e[0] != "assurance"))
+            if insurance_ttc:
+                row.amounts = replace(row.amounts, payout=round(row.amounts.payout + insurance_ttc, 2))
             row.price = row.amounts.ht
             if row.amounts.fee_ttc < 0 or row.amounts.gross_ttc < 0:
                 row.reasons.append("Montants incohérents : avec ce virement, ces retenues et ce prix, les frais de service "

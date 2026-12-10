@@ -40,6 +40,7 @@
     </div>
     <label class="check field"><input type="checkbox" name="getaround_block_calendar" {{ 'checked' if s.getaround_block_calendar }}> Bloquer le calendrier Getaround quand je crée une location directe (évite la double réservation)</label>
     <label class="check field"><input type="checkbox" name="getaround_include_insurance" {{ 'checked' if s.getaround_include_insurance }}> Compter l'assurance payée par le locataire comme revenu (« Reversement d'assurance », à cocher si Getaround vous la reverse)</label>
+    <div class="grid g3">{{ field("getaround_insurance_since", "Reversement d'assurance actif depuis le", s.getaround_insurance_since, type="date", help="Seules les locations qui commencent à partir de cette date comptent l'assurance. Vide : toutes.") }}</div>
     <button class="btn primary">Enregistrer</button>
   </form>
 </div>

@@ -154,3 +154,30 @@ def test_insurance_line_in_invoice_is_not_doubled(client, fleet, db, monkeypatch
     getaround.sync_all(db, org)
     b = db.query(Booking).one()
     assert b.payout == 216.24 and [c.kind for c in b.charges].count("assurance") == 1
+
+
+def test_insurance_only_for_rentals_after_activation_date(client, fleet, db, monkeypatch):
+    fake = WithInvoices(now() - timedelta(days=3), now() - timedelta(days=2), invoices=())
+    org = setup(monkeypatch, db, fake)
+    settings.update(org, {"getaround_include_insurance": True,
+                          "getaround_insurance_since": f"{now() - timedelta(days=1):%Y-%m-%d}"})
+    db.commit()
+    getaround.sync_all(db, org)  # location commencée avant l'activation : pas d'assurance
+    assert db.query(Booking).one().charges == []
+    assert getaround.insurance_lines(org, {"insurance_fee": 1246, "starts_at": to_iso(now())}) == [
+        ("assurance", "Reversement d'assurance (Getaround : insurance_fee)", 12.46, 0.0)]
+
+
+def test_manual_import_insurance_is_an_extra_not_rental_price(client, fleet, db):
+    org = db.query(Organization).one()
+    settings.update(org, {"getaround_include_insurance": True})
+    db.commit()
+    start = (now() - timedelta(days=3)).replace(hour=9, minute=0, second=0, microsecond=0)
+    row = {"getaround_id": "5", "plaque": "AB123CD", "debut": f"{start:%Y-%m-%dT%H:%M}",
+           "fin": f"{start + timedelta(hours=10):%Y-%m-%dT%H:%M}", "montant": 85.40, "assurance": 8, "statut": "confirmee"}
+    post = lambda: client.post("/locations/import-getaround", data={"payload": json.dumps([row]), "action": "import"}).text  # noqa: E731
+    post()
+    b = db.query(Booking).one()
+    assert (b.price_ttc, b.payout) == (94.89, 93.40)  # le prix de la location ne contient pas l'assurance
+    assert [(c.kind, c.amount_ttc, c.vat_rate) for c in b.charges] == [("assurance", 8.0, 0.0)]
+    assert "Inchangée : 1" in post()
