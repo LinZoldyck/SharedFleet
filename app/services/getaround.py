@@ -18,9 +18,9 @@ from datetime import datetime, timedelta
 import httpx
 from sqlalchemy.orm import Session
 
-from ..models import Booking, Customer, EventLog, Message, Organization, Vehicle
+from ..models import Booking, BookingCharge, Customer, EventLog, Message, Organization, Vehicle
 from ..timeutil import now, to_iso, to_local
-from . import getaround_money, settings
+from . import extra_revenue, getaround_money, settings
 
 log = logging.getLogger("sharedfleet.getaround")
 BASE_URL = "https://api-eu.getaround.com/owner/v1"
@@ -231,7 +231,8 @@ def sync_rental(db: Session, org: Organization, api: GetaroundClient, rental_id,
         db.add(booking)
     booking.vehicle_id = vehicle.id
     booking.starts_at, booking.ends_at = to_local(r["starts_at"]), to_local(r["ends_at"])
-    if booking.deductions is None:  # un virement importé avec ses retenues (montants réels) prime sur l'API
+    # montants réels (facture Getaround, ou virement importé avec ses retenues) : priment sur le prix de la location
+    if booking.deductions is None and not booking.getaround_invoices:
         cents = (r.get("price") or 0) + ((r.get("insurance_fee") or 0) if settings.get(org, "getaround_include_insurance") else 0)
         # « price » = prix fixé par le propriétaire, TTC, en centimes : base du chiffre d'affaires (frais déduits ensuite)
         getaround_money.apply(booking, getaround_money.compute(org, gross_ttc=cents / 100))
@@ -300,6 +301,11 @@ def sync_all(db: Session, org: Organization, days_back: int = BOOKED_DAYS_BACK, 
             stats["rentals"] += 1
         else:
             stats["ignored"] += 1
+    try:  # montants réels des factures (prix, frais, retenues, revenus complémentaires)
+        stats["invoices"] = sync_invoices(db, org, api, days_back, tried_cars)
+    except GetaroundError as exc:
+        log.warning("Factures Getaround illisibles : %s", exc)
+        stats["invoices"] = 0
     # Messages : seulement les locations à venir, en cours, ou terminées depuis moins de 7 jours
     recent = db.query(Booking).filter(Booking.org_id == org.id, Booking.source == "getaround",
                                       Booking.status != "cancelled", Booking.ends_at > t - timedelta(days=7))
@@ -501,3 +507,95 @@ def explore(org: Organization, rental_id: str = "", days: int = 30, limit: int =
         walk(inv)
     out["keys"] = list(keys)
     return out
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Factures propriétaire : montants réels d'une location, ligne par ligne (« charges », en centimes, signe vu du
+# propriétaire : positif = revenu, négatif = retenu). Exemple réel :
+#   driver_rental_payment 10100 · mileage_package 14700 · extra_distance_payment 714 · drivy_service_fee -1010 ·
+#   driver_gas_compensation -3680 → total_price -20824 (négatif : somme versée au propriétaire, 208,24 €).
+# ---------------------------------------------------------------------------------------------------------------
+RENTAL_CHARGE = "driver_rental_payment"   # prix de la location (base du chiffre d'affaires et des frais de service)
+FEE_CHARGE = "drivy_service_fee"          # frais de service Getaround
+CHARGE_KINDS = {                          # lignes connues → type de revenu complémentaire
+    "mileage_package": "forfait_km",
+    "extra_distance_payment": "km_supplementaires",
+    "driver_gas_compensation": "carburant",
+}
+CHARGE_HINTS = (("late", "retard"), ("gas", "carburant"), ("fuel", "carburant"), ("distance", "km_supplementaires"),
+                ("mileage", "km_supplementaires"), ("clean", "nettoyage"), ("damage", "dommages"),
+                ("deductible", "dommages"), ("fine", "refacturation_amende"), ("ticket", "refacturation_amende"))
+
+
+def charge_kind(charge_type: str) -> str:
+    t = (charge_type or "").lower()
+    return CHARGE_KINDS.get(t) or next((k for hint, k in CHARGE_HINTS if hint in t), "autre")
+
+
+def invoice_amounts(org: Organization, invoices: list[dict]) -> tuple[getaround_money.Amounts, list[tuple]]:
+    """Additionne les factures d'une location. Lignes positives hors prix = revenus complémentaires ; lignes négatives
+    hors frais de service = retenues. Retourne (montants, [(type, libellé, TTC, TVA)])."""
+    gross = fee = deductions = 0.0
+    extras: dict[tuple[str, str], float] = {}
+    for inv in invoices:
+        for c in inv.get("charges") or []:
+            ctype, amount = str(c.get("type") or ""), (c.get("amount") or 0) / 100
+            if ctype == RENTAL_CHARGE:
+                gross += amount
+            elif ctype == FEE_CHARGE:
+                fee -= amount
+            elif amount < 0:
+                deductions -= amount
+            elif amount > 0:
+                kind = charge_kind(ctype)
+                label = f"{extra_revenue.label(kind)} (Getaround : {ctype})"
+                extras[(kind, label)] = extras.get((kind, label), 0.0) + amount
+    lines = sorted((kind, label, round(ttc, 2), extra_revenue.vat_for(org, kind)) for (kind, label), ttc in extras.items())
+    payout = -sum((inv.get("total_price") or 0) for inv in invoices) / 100
+    amounts = getaround_money.compute(org, payout=round(payout, 2), gross_ttc=round(gross, 2), fee_ttc=round(fee, 2),
+                                      deductions=round(deductions, 2), extras_ttc=sum(e[2] for e in lines))
+    return amounts, lines
+
+
+def apply_invoices(db: Session, org: Organization, booking: Booking, invoices: list[dict]) -> None:
+    """Montants réels des factures : remplacent prix / frais / retenues et les revenus complémentaires importés."""
+    amounts, lines = invoice_amounts(org, invoices)
+    getaround_money.apply(booking, amounts)
+    for c in [c for c in booking.charges if c.source in ("import", "getaround")]:
+        booking.charges.remove(c)  # les frais ajoutés à la main sont conservés
+    for kind, label, ttc, vat in lines:
+        booking.charges.append(BookingCharge(org_id=org.id, kind=kind, label=label, amount_ttc=ttc, vat_rate=vat,
+                                             source="getaround"))
+    booking.getaround_invoices = ",".join(str(i["id"]) for i in sorted(invoices, key=lambda i: i["id"]))
+
+
+def sync_invoices(db: Session, org: Organization, api: GetaroundClient, days_back: int = BOOKED_DAYS_BACK,
+                  tried_cars: set | None = None) -> int:
+    """Lit les factures émises récemment et applique, location par location, leurs montants réels.
+    Une facture déjà appliquée n'est pas relue. Retourne le nombre de locations mises à jour."""
+    t = now()
+    bookings = db.query(Booking).filter(Booking.org_id == org.id, Booking.source == "getaround",
+                                        Booking.getaround_invoices != "")
+    known = {int(i) for b in bookings for i in b.getaround_invoices.split(",") if i}
+    fresh: dict[str, list[dict]] = {}
+    for iid in api.invoice_ids(t - timedelta(days=days_back), t):
+        if iid in known:
+            continue
+        inv = api.invoice(iid)
+        if inv.get("product_type") == "Rental" and inv.get("product_id"):
+            fresh.setdefault(str(inv["product_id"]), []).append(inv)
+    updated = 0
+    for rid, invoices in fresh.items():
+        booking = db.query(Booking).filter_by(org_id=org.id, source="getaround", external_id=rid).first()
+        if not booking:
+            try:  # location réservée avant la fenêtre de synchronisation : on la crée d'abord
+                booking = sync_rental(db, org, api, rid, relink=False, tried_cars=tried_cars)
+            except GetaroundError as exc:
+                log.warning("Facture de la location %s : location illisible (%s)", rid, exc)
+            if not booking:
+                continue
+        previous = [api.invoice(int(i)) for i in booking.getaround_invoices.split(",") if i]
+        apply_invoices(db, org, booking, previous + invoices)
+        updated += 1
+    db.commit()
+    return updated

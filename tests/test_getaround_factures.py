@@ -1,0 +1,112 @@
+"""Montants réels lus dans les factures propriétaire Getaround (API) : prix, frais, retenues, revenus complémentaires."""
+import json
+from datetime import timedelta
+
+import httpx
+
+from app.models import Booking, BookingCharge, Organization
+from app.services import getaround, settings
+from app.timeutil import now, to_iso
+
+from .test_integrations import FakeGetaround
+
+# Facture réelle (lien PDF retiré) : 101 + 147 + 7,14 − 10,10 − 36,80 = 208,24 € versés au propriétaire
+INVOICE = {"id": 87734478, "product_type": "Rental", "product_id": 77, "emitted_at": "2026-12-08T18:09:31.000Z",
+           "total_price": -20824, "currency": "EUR", "entity_type": "Company",
+           "charges": [{"type": "driver_rental_payment", "amount": 10100}, {"type": "mileage_package", "amount": 14700},
+                       {"type": "extra_distance_payment", "amount": 714}, {"type": "drivy_service_fee", "amount": -1010},
+                       {"type": "driver_gas_compensation", "amount": -3680}]}
+LATE = {"id": 87734999, "product_type": "Rental", "product_id": 77, "total_price": -2500, "currency": "EUR",
+        "charges": [{"type": "late_return_fee", "amount": 2500}]}
+
+
+class WithInvoices(FakeGetaround):
+    def __init__(self, *a, invoices=(INVOICE,)):
+        super().__init__(*a)
+        self.invoices = {i["id"]: i for i in invoices}
+        self.reads = []
+
+    def __call__(self, request):
+        path = request.url.path.removeprefix("/owner/v1")
+        if path == "/invoices.json":
+            return httpx.Response(200, json=[{"id": i} for i in self.invoices])
+        if path.startswith("/invoices/"):
+            iid = int(path.split("/")[-1].removesuffix(".json"))
+            self.reads.append(iid)
+            return httpx.Response(200, json=self.invoices[iid])
+        return super().__call__(request)
+
+
+def setup(monkeypatch, db, fake):
+    org = db.query(Organization).one()
+    settings.update(org, {"getaround_token": "TOKEN"})
+    db.commit()
+    monkeypatch.setattr(getaround, "client_for", lambda o: getaround.GetaroundClient("TOKEN", transport=httpx.MockTransport(fake)))
+    return org
+
+
+def test_invoice_gives_real_amounts_and_extras(client, fleet, db, monkeypatch):
+    fake = WithInvoices(now() - timedelta(days=3), now() - timedelta(days=2))
+    org = setup(monkeypatch, db, fake)
+    stats = getaround.sync_all(db, org)
+    assert stats["invoices"] == 1
+    b = db.query(Booking).one()
+    assert (b.price_ttc, b.platform_fee, b.deductions, b.payout) == (101.0, 10.10, 36.80, 208.24)
+    assert sorted((c.kind, c.amount_ttc, c.source) for c in b.charges) == [
+        ("forfait_km", 147.0, "getaround"), ("km_supplementaires", 7.14, "getaround")]
+    assert b.getaround_invoices == "87734478"
+    # 2e synchro : facture déjà appliquée, pas relue, rien ne change (le prix « price » de la location ne l'écrase pas)
+    fake.reads.clear()
+    assert getaround.sync_all(db, org)["invoices"] == 0 and fake.reads == []
+    db.expire_all()
+    b = db.query(Booking).one()
+    assert (b.price_ttc, b.payout, len(b.charges)) == (101.0, 208.24, 2)
+
+
+def test_later_invoice_adds_up_and_manual_charges_are_kept(client, fleet, db, monkeypatch):
+    fake = WithInvoices(now() - timedelta(days=3), now() - timedelta(days=2))
+    org = setup(monkeypatch, db, fake)
+    getaround.sync_all(db, org)
+    b = db.query(Booking).one()
+    client.post(f"/locations/{b.id}/revenus", data={"kind": "nettoyage", "amount": "30", "vat_rate": "20"})
+    fake.invoices[LATE["id"]] = LATE  # frais de retard facturés après coup, dans une autre facture
+    assert getaround.sync_all(db, org)["invoices"] == 1
+    db.expire_all()
+    b = db.query(Booking).one()
+    assert b.payout == 233.24 and b.price_ttc == 101.0 and b.getaround_invoices == "87734478,87734999"
+    assert sorted((c.kind, c.amount_ttc, c.source) for c in b.charges) == [
+        ("forfait_km", 147.0, "getaround"), ("km_supplementaires", 7.14, "getaround"),
+        ("nettoyage", 30.0, "manual"), ("retard", 25.0, "getaround")]
+
+
+def test_manual_import_does_not_override_invoice_amounts(client, fleet, db, monkeypatch):
+    fake = WithInvoices(now() - timedelta(days=3), now() - timedelta(days=2))
+    org = setup(monkeypatch, db, fake)
+    getaround.sync_all(db, org)
+    b = db.query(Booking).one()
+    row = {"getaround_id": "77", "plaque": "AB123CD", "debut": to_iso(b.starts_at)[:16], "fin": to_iso(b.ends_at)[:16],
+           "montant": 150, "statut": "confirmee", "km": 320,
+           "revenus_complementaires": [{"type": "carburant", "montant": 40}]}
+    page = client.post("/locations/import-getaround", data={"payload": json.dumps([row]), "action": "import"}).text
+    assert "Montants repris des factures Getaround" in page
+    db.expire_all()
+    b = db.query(Booking).one()
+    assert (b.price_ttc, b.payout) == (101.0, 208.24) and b.imported_km == 320
+    assert db.query(BookingCharge).filter_by(source="import").count() == 0
+
+
+def test_unknown_charge_types_are_kept_visible():
+    assert getaround.charge_kind("driver_late_return_fee") == "retard"
+    assert getaround.charge_kind("cleaning_fee") == "nettoyage"
+    assert getaround.charge_kind("something_new") == "autre"
+
+
+def test_invoice_without_deductions_survives_next_sync(client, fleet, db, monkeypatch):
+    plain = {**INVOICE, "total_price": -24490, "charges": [c for c in INVOICE["charges"] if c["type"] != "driver_gas_compensation"]}
+    fake = WithInvoices(now() - timedelta(days=3), now() - timedelta(days=2), invoices=(plain,))
+    org = setup(monkeypatch, db, fake)
+    getaround.sync_all(db, org)
+    getaround.sync_all(db, org)  # le prix « price » (120,50 €) de la fiche location ne doit pas écraser la facture
+    db.expire_all()
+    b = db.query(Booking).one()
+    assert (b.price_ttc, b.platform_fee, b.payout) == (101.0, 10.10, 244.90)

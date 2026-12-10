@@ -55,7 +55,7 @@ def sync_now(request: Request, user: User = Depends(manager), db: Session = Depe
     try:
         s = getaround.sync_all(db, user.org)
         flash(request, f"Getaround synchronisé : {s['rentals']} location(s), {s['messages']} nouveau(x) message(s), "
-                       f"{s['cars']} véhicule(s) rattaché(s).")
+                       f"{s['cars']} véhicule(s) rattaché(s), {s.get('invoices', 0)} location(s) mise(s) à jour d'après leurs factures.")
         if s["ignored"]:
             flash(request, f"{s['ignored']} location(s) ignorée(s) : leur voiture Getaround n'est reliée à aucun véhicule "
                            "SharedFleet (plaques différentes). Lancez le test de connexion dans Réglages → Getaround.", "error")

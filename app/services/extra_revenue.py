@@ -9,6 +9,7 @@ from . import settings
 # clé : (libellé, taux de TVA par défaut en %, remarque affichée dans les réglages)
 KINDS: dict[str, tuple[str, float, str]] = {
     "retard": ("Frais de retard", 20.0, "Complément de prix de la location : en général soumis à TVA."),
+    "forfait_km": ("Forfait kilométrique", 20.0, "Kilomètres achetés à la réservation : complément de prix, soumis à TVA."),
     "km_supplementaires": ("Kilomètres supplémentaires", 20.0, "Complément de prix : soumis à TVA."),
     "carburant": ("Carburant / remise à niveau", 20.0, "Refacturation de carburant et frais de remise à niveau."),
     "gestion_amende": ("Frais de gestion d'une contravention", 20.0, "Vos frais de traitement : soumis à TVA."),

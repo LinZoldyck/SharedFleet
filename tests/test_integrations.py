@@ -80,7 +80,7 @@ def test_secrets_are_encrypted_at_rest(connected, db):
 def test_sync_imports_rentals_drivers_and_messages(connected, db):
     org, _ = connected
     stats = getaround.sync_all(db, org)
-    assert stats == {"cars": 1, "rentals": 1, "messages": 1, "ignored": 0, "skipped": 0}
+    assert stats == {"cars": 1, "rentals": 1, "messages": 1, "ignored": 0, "skipped": 0, "invoices": 0}
     b = db.query(Booking).filter_by(source="getaround").one()
     assert b.reference == "GA-77" and b.status == "in_progress"
     assert (b.price_ttc, round(b.price_ht, 2), b.platform_fee, b.payout) == (120.50, 100.42, 12.05, 108.45)  # prix API = TTC

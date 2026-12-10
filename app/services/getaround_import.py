@@ -221,7 +221,13 @@ def plan(db: Session, org: Organization, text: str) -> list[Row]:
             continue  # ligne en erreur : rien ne sera créé ni modifié
         seen.add(row.getaround_id)
         row.booking = db.query(Booking).filter_by(org_id=org.id, source="getaround", external_id=row.getaround_id).first()
-        if not row.cancelled:
+        invoiced = bool(row.booking and row.booking.getaround_invoices and not row.cancelled)
+        if invoiced:
+            # Montants réels lus dans les factures Getaround (API) : l'import ne les modifie pas (ni prix, ni frais, ni
+            # revenus complémentaires) ; dates, véhicule, locataire et km restent mis à jour.
+            row.amounts, row.extras = getaround_money.of(row.booking), None
+            row.price = row.amounts.ht
+        elif not row.cancelled:
             # retenues absentes au réimport : on garde celles déjà connues (sinon le prix reconstitué changerait)
             deductions = row.deductions if row.deductions is not None else (row.booking.deductions if row.booking else None)
             # revenus complémentaires absents au réimport : on garde ceux déjà importés
@@ -236,6 +242,8 @@ def plan(db: Session, org: Organization, text: str) -> list[Row]:
                 row.action = "error"
                 continue
         _decide(row)
+        if invoiced:
+            row.reasons.append("Montants repris des factures Getaround (API) : ceux de l'import sont ignorés.")
     return rows
 
 

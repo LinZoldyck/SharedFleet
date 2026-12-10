@@ -161,6 +161,8 @@ class Booking(Base):
     platform_fee: Mapped[Optional[float]] = mapped_column(Float)  # frais de service Getaround, TTC
     platform_fee_ht: Mapped[Optional[float]] = mapped_column(Float)  # frais de service Getaround, HT
     payout: Mapped[Optional[float]] = mapped_column(Float)  # virement net reçu de Getaround
+    # factures Getaround (API) déjà appliquées, « id,id » : leurs montants réels font foi sur l'import manuel
+    getaround_invoices: Mapped[str] = mapped_column(String(500), default="")
 
     vehicle: Mapped[Vehicle] = relationship()
     customer: Mapped[Optional[Customer]] = relationship()
@@ -215,8 +217,8 @@ class Booking(Base):
 
     @property
     def imported_extras_ttc(self) -> float:
-        """Revenus complémentaires arrivés dans le virement Getaround (saisis par l'import)."""
-        return round(sum(c.amount_ttc for c in self.charges if c.source == "import"), 2)
+        """Revenus complémentaires arrivés dans le virement Getaround (import manuel ou factures de l'API)."""
+        return round(sum(c.amount_ttc for c in self.charges if c.source in ("import", "getaround")), 2)
 
     @property
     def revenue_ht(self) -> float:
@@ -276,7 +278,7 @@ class BookingCharge(Base):
     label: Mapped[str] = mapped_column(String(200), default="")
     amount_ttc: Mapped[float] = mapped_column(Float)
     vat_rate: Mapped[float] = mapped_column(Float, default=20)
-    source: Mapped[str] = mapped_column(String(10), default="manual")  # manual | import
+    source: Mapped[str] = mapped_column(String(10), default="manual")  # manual | import | getaround (factures API)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
 
     @property

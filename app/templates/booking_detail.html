@@ -151,7 +151,7 @@
   {% if b.charges %}
   <table>{% for c in b.charges %}
     <tr><td style="padding:7px 0"><b>{{ extra_label(c.kind) }}</b>{% if c.label %} <small class="muted">— {{ c.label }}</small>{% endif %}
-        {% if c.source == "import" %}<span class="badge blue" title="Saisi par l'import Getaround, compris dans le virement">import</span>{% endif %}</td>
+        {% if c.source == "import" %}<span class="badge blue" title="Saisi par l'import Getaround, compris dans le virement">import</span>{% elif c.source == "getaround" %}<span class="badge blue" title="Lu dans les factures Getaround (API), compris dans le virement">facture Getaround</span>{% endif %}</td>
       <td class="r num" style="white-space:nowrap">{{ c.amount_ttc|eur }} TTC<br><small class="muted">{{ c.amount_ht|eur }} HT · TVA {{ "%g"|format(c.vat_rate) }} %</small></td>
       <td class="r" style="width:1%">{% if user.role != "viewer" %}<form method="post" action="/locations/{{ b.id }}/revenus/{{ c.id }}/supprimer" data-confirm="Supprimer ce revenu ?"><button class="btn small danger" aria-label="Supprimer">✕</button></form>{% endif %}</td></tr>{% endfor %}
   </table>
