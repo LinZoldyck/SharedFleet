@@ -295,8 +295,10 @@ def sync_all(db: Session, org: Organization, days_back: int = BOOKED_DAYS_BACK, 
     stats = {"cars": sync_cars(db, org, api), "rentals": 0, "messages": 0, "ignored": 0, "skipped": 0}
     t = now()
     tried_cars: set = set()  # voitures dont la fiche a déjà été demandée pendant cette synchronisation
+    # Réglage qui change le calcul (option assurance) : une fois, on relit tout, même les locations anciennes
+    full = bool(settings.get(org, "getaround_full_resync"))
     # Locations déjà complètes (conducteur connu) et terminées depuis plus de 7 jours : elles ne bougent plus
-    settled = {b.external_id for b in db.query(Booking).filter(
+    settled = set() if full else {b.external_id for b in db.query(Booking).filter(
         Booking.org_id == org.id, Booking.source == "getaround", Booking.customer_id.is_not(None),
         Booking.ends_at < t - timedelta(days=7))}
     for rid in api.rental_ids(t - timedelta(days=days_back), t + timedelta(days=days_ahead)):
@@ -308,7 +310,10 @@ def sync_all(db: Session, org: Organization, days_back: int = BOOKED_DAYS_BACK, 
         else:
             stats["ignored"] += 1
     try:  # montants réels des factures (prix, frais, retenues, revenus complémentaires)
-        stats["invoices"] = sync_invoices(db, org, api, days_back, tried_cars)
+        stats["invoices"] = sync_invoices(db, org, api, days_back, tried_cars, full=full)
+        if full:
+            settings.update(org, {"getaround_full_resync": False})
+            db.commit()
     except GetaroundError as exc:
         log.warning("Factures Getaround illisibles : %s", exc)
         stats["invoices"] = 0
@@ -539,14 +544,12 @@ def charge_kind(charge_type: str) -> str:
 
 
 def insurance_lines(org: Organization, rental: dict | None) -> list[tuple]:
-    """Assurance payée par le locataire (« insurance_fee » de la location), comptée comme revenu complémentaire
-    « Reversement d'assurance » si l'option est cochée. Elle ne figure pas dans les factures propriétaire."""
+    """Assurance reversée au propriétaire (« insurance_fee » de la location, 0 tant que le reversement n'est pas
+    activé chez Getaround), comptée comme revenu complémentaire « Reversement d'assurance » si l'option est cochée.
+    Elle ne figure pas dans les factures propriétaire."""
     cents = (rental or {}).get("insurance_fee") or 0
     if not cents or not settings.get(org, "getaround_include_insurance"):
         return []
-    since = str(settings.get(org, "getaround_insurance_since") or "").strip()
-    if since and rental.get("starts_at") and f"{to_local(rental['starts_at']):%Y-%m-%d}" < since:
-        return []  # location antérieure à l'activation du reversement
     return [("assurance", f"{extra_revenue.label('assurance')} (Getaround : insurance_fee)", round(cents / 100, 2),
              extra_revenue.vat_for(org, "assurance"))]
 
@@ -593,13 +596,13 @@ def apply_invoices(db: Session, org: Organization, booking: Booking, invoices: l
 
 
 def sync_invoices(db: Session, org: Organization, api: GetaroundClient, days_back: int = BOOKED_DAYS_BACK,
-                  tried_cars: set | None = None) -> int:
+                  tried_cars: set | None = None, full: bool = False) -> int:
     """Lit les factures émises récemment et applique, location par location, leurs montants réels.
     Une facture déjà appliquée n'est pas relue. Retourne le nombre de locations mises à jour."""
     t = now()
     bookings = db.query(Booking).filter(Booking.org_id == org.id, Booking.source == "getaround",
                                         Booking.getaround_invoices != "")
-    known = {int(i) for b in bookings for i in b.getaround_invoices.split(",") if i}
+    known = set() if full else {int(i) for b in bookings for i in b.getaround_invoices.split(",") if i}
     fresh: dict[str, list[dict]] = {}
     for iid in api.invoice_ids(t - timedelta(days=days_back), t):
         if iid in known:
@@ -617,7 +620,8 @@ def sync_invoices(db: Session, org: Organization, api: GetaroundClient, days_bac
                 log.warning("Facture de la location %s : location illisible (%s)", rid, exc)
             if not booking:
                 continue
-        previous = [api.invoice(int(i)) for i in (booking.getaround_invoices or "").split(",") if i]
+        fetched = {i["id"] for i in invoices}
+        previous = [api.invoice(int(i)) for i in (booking.getaround_invoices or "").split(",") if i and int(i) not in fetched]
         rental = api.rental(rid) if settings.get(org, "getaround_include_insurance") else None
         apply_invoices(db, org, booking, previous + invoices, rental)
         updated += 1

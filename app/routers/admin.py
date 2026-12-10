@@ -19,7 +19,7 @@ SECTIONS = {
     "societe": ("company_name", "company_address", "company_postal_code", "company_city", "company_siret",
                 "company_vat", "company_phone", "company_email", "contract_terms"),
     "getaround": ("getaround_token", "getaround_webhook_secret", "getaround_fee_rate", "getaround_vat_rate",
-                  "getaround_fee_vat_rate", "getaround_insurance_since"),
+                  "getaround_fee_vat_rate"),
     "assistant": ("anthropic_api_key", "assistant_mode", "assistant_instructions"),
     "revenus": tuple(extra_revenue.SETTING.format(k) for k in extra_revenue.KINDS),
     "email": ("email_provider", "ms_client_id", "ms_tenant", "ms_method", "smtp_host", "smtp_port", "smtp_security", "smtp_user", "smtp_password", "email_from",
@@ -53,6 +53,8 @@ async def save_settings(section: str, request: Request, user: User = Depends(adm
         values[box] = form.get(box) == "on"
     if section == "facturation":
         values["fine_admin_fee"] = to_float(form.get("fine_admin_fee"), 25)
+    if section == "getaround" and values["getaround_include_insurance"] != bool(settings.get(user.org, "getaround_include_insurance")):
+        values["getaround_full_resync"] = True  # prochaine synchro : relit aussi les locations anciennes
     if section == "societe" and values["company_name"]:
         user.org.name = values["company_name"]
     settings.update(user.org, values)

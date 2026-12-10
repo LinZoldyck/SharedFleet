@@ -216,13 +216,10 @@ def plan(db: Session, org: Organization, text: str) -> list[Row]:
             row.reasons.append("« fin » doit être postérieure à « debut ».")
         if amount is not None:
             row.payout = round(amount, 2)
-        # Même règle que la synchro API : assurance = revenu complémentaire « Reversement d'assurance », seulement si
-        # l'option est cochée et pour les locations qui commencent après l'activation du reversement. « montant » ne la
-        # contient pas : elle s'ajoute au virement sans changer le prix de la location.
-        since = str(settings.get(org, "getaround_insurance_since") or "").strip()
+        # Même règle que la synchro API : assurance = revenu complémentaire « Reversement d'assurance », si l'option est
+        # cochée et le montant non nul. « montant » ne la contient pas : elle s'ajoute au virement, prix inchangé.
         ins_line = (("assurance", f"{extra_revenue.label('assurance')} (import)", round(insurance, 2),
-                     extra_revenue.vat_for(org, "assurance"))
-                    if with_insurance and insurance and row.starts_at and f"{row.starts_at:%Y-%m-%d}" >= since else None)
+                     extra_revenue.vat_for(org, "assurance")) if with_insurance and insurance else None)
         if row.reasons:
             continue  # ligne en erreur : rien ne sera créé ni modifié
         seen.add(row.getaround_id)
