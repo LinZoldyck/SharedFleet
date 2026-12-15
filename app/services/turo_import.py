@@ -17,7 +17,7 @@ from datetime import datetime
 from sqlalchemy.orm import Session
 
 from ..models import Booking, Inspection, Organization, Vehicle
-from . import extra_revenue, getaround_money, settings
+from . import extra_revenue, getaround, getaround_money, settings
 from .getaround import normalize_plate
 from .getaround_import import ImportDataError, Row, _decide, _plain
 from .getaround_import import apply as _apply_rows
@@ -185,3 +185,7 @@ def apply(db: Session, org: Organization, rows: list[Row]) -> None:
                 row.booking.inspections.append(Inspection(kind=kind, mileage=value, notes="Relevé Turo (export CSV)",
                                                           created_at=when))
     db.commit()
+    # Voyages à venir : créneau fermé sur Getaround tout de suite (annulés : rouvert). En cas d'échec, la
+    # synchronisation réessaie toutes les 5 minutes.
+    touched = [r.booking for r in rows if r.booking and r.action in ("create", "update", "cancel", "unchanged")]
+    getaround.sync_calendar(db, org, touched)

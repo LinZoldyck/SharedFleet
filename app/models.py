@@ -163,6 +163,10 @@ class Booking(Base):
     payout: Mapped[Optional[float]] = mapped_column(Float)  # virement net reçu de Getaround
     # factures Getaround (API) déjà appliquées, « id,id » : leurs montants réels font foi sur l'import manuel
     getaround_invoices: Mapped[str] = mapped_column(String(500), default="")
+    # Créneau bloqué sur le calendrier Getaround (locations directes et Turo) : période bloquée, dernière erreur
+    calendar_blocked_from: Mapped[Optional[datetime]] = mapped_column(DateTime)
+    calendar_blocked_to: Mapped[Optional[datetime]] = mapped_column(DateTime)
+    calendar_error: Mapped[str] = mapped_column(String(300), default="")
 
     vehicle: Mapped[Vehicle] = relationship()
     customer: Mapped[Optional[Customer]] = relationship()

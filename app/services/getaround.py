@@ -347,6 +347,11 @@ def sync_all(db: Session, org: Organization, days_back: int = BOOKED_DAYS_BACK, 
     except GetaroundError as exc:
         log.warning("Factures Getaround illisibles : %s", exc)
         stats["invoices"] = 0
+    try:  # créneaux des locations directes et Turo fermés sur Getaround (rattrape les échecs passés)
+        stats["calendar"] = sync_calendar(db, org)["blocked"]
+    except GetaroundError as exc:
+        log.warning("Calendrier Getaround : %s", exc)
+        stats["calendar"] = 0
     try:  # états des lieux (compteur, carburant) relevés par Getaround
         stats["inspections"] = sync_inspections(db, org, api)
     except GetaroundError as exc:
@@ -391,8 +396,13 @@ def handle_webhook(db: Session, org: Organization, event: dict) -> str:
     return "ok"
 
 
+CALENDAR_SOURCES = ("direct", "turo")  # locations hors Getaround dont le créneau doit être fermé sur Getaround
+
+
 def calendar_skip_reason(org: Organization, booking: Booking) -> str | None:
     """Pourquoi le créneau ne sera PAS bloqué sur Getaround (None = il le sera)."""
+    if booking.source not in CALENDAR_SOURCES:
+        return "location Getaround"
     if booking.historical:
         return "reprise d'historique"
     if not settings.get(org, "getaround_block_calendar"):
@@ -404,22 +414,63 @@ def calendar_skip_reason(org: Organization, booking: Booking) -> str | None:
     return None
 
 
-def block_calendar(org: Organization, booking: Booking, release: bool = False) -> str | None:
-    """Pose (ou retire) une indisponibilité Getaround pour une location directe, afin d'éviter la double réservation.
+def calendar_wanted(booking: Booking) -> bool:
+    """Le créneau doit-il être fermé sur Getaround ? (location à venir ou en cours, non annulée)"""
+    return booking.status != "cancelled" and booking.ends_at > now() and not booking.historical
 
-    Retourne un message d'erreur lisible, ou None si tout va bien / rien à faire.
+
+def block_calendar(org: Organization, booking: Booking, release: bool = False) -> str | None:
+    """Pose, déplace ou retire l'indisponibilité Getaround d'une location directe ou Turo (évite la double réservation).
+
+    La période bloquée est mémorisée sur la location : un blocage déjà en place n'est pas reposé, un changement de
+    dates le déplace, une erreur est notée (la synchronisation réessaie). Retourne un message d'erreur, ou None.
+    L'appelant enregistre (commit) la location.
     """
     api = client_for(org)
     if not api or calendar_skip_reason(org, booking):
         return None
+    car = booking.vehicle.getaround_car_id
+    blocked = (booking.calendar_blocked_from, booking.calendar_blocked_to)
     try:
         if release:
-            api.delete_unavailability(booking.vehicle.getaround_car_id, booking.starts_at, booking.ends_at)
+            start, end = blocked if blocked[0] else (booking.starts_at, booking.ends_at)
+            if end > now():
+                api.delete_unavailability(car, max(start, now()), end)
+            booking.calendar_blocked_from = booking.calendar_blocked_to = None
         else:
-            api.create_unavailability(booking.vehicle.getaround_car_id, booking.starts_at, booking.ends_at)
+            if blocked == (booking.starts_at, booking.ends_at):
+                return None  # déjà bloqué sur ces dates
+            if blocked[0] and blocked[1] > now():  # dates changées : on libère l'ancien créneau
+                api.delete_unavailability(car, max(blocked[0], now()), blocked[1])
+            # l'API refuse un créneau dans le passé : une location en cours est bloquée à partir de maintenant
+            api.create_unavailability(car, max(booking.starts_at, now()), booking.ends_at)
+            booking.calendar_blocked_from, booking.calendar_blocked_to = booking.starts_at, booking.ends_at
+        booking.calendar_error = ""
     except GetaroundError as exc:
+        booking.calendar_error = str(exc)[:300]
         return str(exc)
     return None
+
+
+def sync_calendar(db: Session, org: Organization, bookings: list[Booking] | None = None) -> dict:
+    """Ferme sur Getaround les créneaux des locations directes et Turo à venir qui ne le sont pas encore (ou dont les
+    dates ont changé), et rouvre ceux des locations annulées. Rattrape les échecs passés (jeton absent, panne…)."""
+    stats = {"blocked": 0, "released": 0, "errors": 0}
+    if bookings is None:
+        bookings = db.query(Booking).filter(Booking.org_id == org.id, Booking.source.in_(CALENDAR_SOURCES),
+                                            Booking.historical.is_(False), Booking.ends_at > now()).all()
+    for b in bookings:
+        if calendar_skip_reason(org, b):
+            continue
+        if calendar_wanted(b) and (b.calendar_blocked_from, b.calendar_blocked_to) != (b.starts_at, b.ends_at):
+            error, key = block_calendar(org, b), "blocked"
+        elif not calendar_wanted(b) and b.calendar_blocked_from:
+            error, key = block_calendar(org, b, release=True), "released"
+        else:
+            continue
+        stats["errors" if error else key] += 1
+    db.commit()
+    return stats
 
 
 def diagnose(db: Session, org: Organization, days_back: int = BOOKED_DAYS_BACK, days_ahead: int = 0) -> list[dict]:

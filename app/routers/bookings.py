@@ -110,8 +110,10 @@ def create_booking(request: Request, vehicle_id: int = Form(), customer_id: int 
                        "Getaround pour éviter une double réservation.", "error")
     else:
         error = getaround.block_calendar(user.org, b)
+        db.commit()  # période bloquée (ou erreur) mémorisée : la synchronisation réessaie en cas d'échec
         if error:
-            flash(request, f"Le calendrier Getaround n'a pas pu être bloqué : {error} Bloquez le créneau à la main.", "error")
+            flash(request, f"Le calendrier Getaround n'a pas pu être bloqué : {error} Nouvel essai automatique toutes les "
+                           "5 minutes ; en attendant, bloquez le créneau à la main.", "error")
         elif not skipped:
             flash(request, "Créneau bloqué sur le calendrier Getaround.")
     return redirect(f"/locations/{b.id}")
@@ -199,7 +201,8 @@ def booking_detail(bid: int, request: Request, user: User = Depends(current_user
                   email_on=email.enabled(user.org), channels=CHANNEL_LABELS,
                   settlement=svc.settlement(b) if b.source == "direct" else None,
                   extra_kinds=extra_revenue.KINDS, extra_label=extra_revenue.label,
-                  extra_vat=lambda kind: extra_revenue.vat_for(user.org, kind))
+                  extra_vat=lambda kind: extra_revenue.vat_for(user.org, kind), now=now(),
+                  calendar_skip=getaround.calendar_skip_reason(user.org, b))
 
 
 @router.get("/locations/{bid}/contrat.pdf")
@@ -241,6 +244,7 @@ def cancel(bid: int, request: Request, user: User = Depends(manager), db: Sessio
     b.status = "cancelled"
     db.commit()
     error = None if b.historical else getaround.block_calendar(user.org, b, release=True)
+    db.commit()
     flash(request, "Location annulée." + (f" Pensez à libérer le créneau sur Getaround ({error})." if error else ""))
     return redirect("/locations")
 
