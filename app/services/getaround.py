@@ -18,7 +18,7 @@ from datetime import datetime, timedelta
 import httpx
 from sqlalchemy.orm import Session
 
-from ..models import Booking, BookingCharge, Customer, EventLog, Message, Organization, Vehicle
+from ..models import Booking, BookingCharge, Customer, Inspection, EventLog, Message, Organization, Vehicle
 from ..timeutil import now, to_iso, to_local
 from . import extra_revenue, getaround_money, settings
 
@@ -94,6 +94,21 @@ class GetaroundClient:
         except ValueError:
             return r.status_code, r.text[:500]
 
+    def inspection(self, rental_id, kind: str) -> dict | None:
+        """État des lieux relevé par Getaround (kind = checkin | checkout) : compteur, carburant… None s'il n'existe pas
+        (encore). Le chemin n'est pas documenté de façon sûre : on essaie les variantes connues, la bonne est retenue."""
+        global _inspection_style
+        styles = [_inspection_style] if _inspection_style else ["{kind}", "{part}_{rest}"]
+        for style in styles:
+            name = style.format(kind=kind, part=kind[:5], rest=kind[5:])
+            code, body = self.probe(f"/rentals/{rental_id}/{name}.json")
+            if code == 200 and isinstance(body, dict):
+                _inspection_style = style
+                return body
+            if code not in (404, 0) and code >= 400:
+                raise GetaroundError(f"Getaround a répondu {code} pour l'état des lieux de la location {rental_id}.")
+        return None
+
     def invoice_ids(self, start: datetime, end: datetime) -> list[int]:
         return [i["id"] for i in self._list("/invoices.json", {"start_date": to_iso(start), "end_date": to_iso(end)})]
 
@@ -132,6 +147,9 @@ class GetaroundClient:
     def delete_unavailability(self, car_id, start: datetime, end: datetime) -> None:
         self._request("DELETE", f"/cars/{car_id}/unavailabilities.json",
                       json={"starts_at": to_iso(_floor30(start)), "ends_at": to_iso(_ceil30(end))})
+
+
+_inspection_style = ""  # « checkin » ou « check_in » : variante de chemin qui a répondu
 
 
 def _floor30(dt: datetime) -> datetime:  # l'API impose une granularité de 30 minutes
@@ -329,6 +347,11 @@ def sync_all(db: Session, org: Organization, days_back: int = BOOKED_DAYS_BACK, 
     except GetaroundError as exc:
         log.warning("Factures Getaround illisibles : %s", exc)
         stats["invoices"] = 0
+    try:  # états des lieux (compteur, carburant) relevés par Getaround
+        stats["inspections"] = sync_inspections(db, org, api)
+    except GetaroundError as exc:
+        log.warning("États des lieux Getaround illisibles : %s", exc)
+        stats["inspections"] = 0
     # Messages : seulement les locations à venir, en cours, ou terminées depuis moins de 7 jours
     recent = db.query(Booking).filter(Booking.org_id == org.id, Booking.source == "getaround",
                                       Booking.status != "cancelled", Booking.ends_at > t - timedelta(days=7))
@@ -649,3 +672,34 @@ def sync_invoices(db: Session, org: Organization, api: GetaroundClient, days_bac
         updated += 1
     db.commit()
     return updated
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# États des lieux relevés par Getaround (boîtier connecté) : compteur et niveau de carburant au départ et au retour.
+#   checkin  : {"rental_id", "mileage", "fuel_level", "fuel_level_auto", "occurred_at"}
+#   checkout : idem + "distance_driven"
+# ---------------------------------------------------------------------------------------------------------------
+INSPECTION_DAYS = 30  # au-delà, une location sans état des lieux n'en aura plus : on cesse de le demander
+
+
+def sync_inspections(db: Session, org: Organization, api: GetaroundClient) -> int:
+    """Enregistre les états des lieux Getaround manquants des locations commencées (30 derniers jours).
+    Ne modifie jamais un état des lieux déjà présent. Retourne le nombre d'états des lieux ajoutés."""
+    t, added = now(), 0
+    for b in db.query(Booking).filter(Booking.org_id == org.id, Booking.source == "getaround",
+                                      Booking.status != "cancelled", Booking.starts_at <= t,
+                                      Booking.ends_at >= t - timedelta(days=INSPECTION_DAYS)):
+        for kind in ("checkin", "checkout"):
+            if b.inspection(kind) or (kind == "checkout" and b.ends_at > t and not b.inspection("checkin")):
+                continue  # déjà enregistré, ou retour qui ne peut pas encore exister
+            data = api.inspection(b.external_id, kind)
+            if not data or data.get("mileage") is None:
+                continue
+            notes = "Relevé Getaround" + (" (carburant mesuré par le boîtier)" if data.get("fuel_level_auto") else "")
+            if data.get("distance_driven") is not None:
+                notes += f" · {data['distance_driven']} km parcourus"
+            b.inspections.append(Inspection(kind=kind, mileage=int(data["mileage"]), fuel_level=data.get("fuel_level"),
+                                            notes=notes, created_at=to_local(data.get("occurred_at")) or t))
+            added += 1
+    db.commit()
+    return added

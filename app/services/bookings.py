@@ -195,7 +195,7 @@ def settlement(b: Booking) -> dict | None:
     facture) et TTC (ce que voit le client) au taux de TVA de la location. Retourne None tant qu'il manque un état des lieux.
     """
     cin, cout = b.inspection("checkin"), b.inspection("checkout")
-    if not cin or not cout:
+    if not cin or not cout or b.source != "direct":  # plateformes : décompte fait et facturé par la plateforme
         return None
     v, vat = b.vehicle, 1 + (b.vat_rate or 0) / 100
     out = {"km": None, "fuel": None, "total_ht": 0.0, "total_ttc": 0.0}

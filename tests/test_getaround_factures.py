@@ -194,3 +194,50 @@ def test_toggling_insurance_reprocesses_old_rentals_once(client, fleet, db, monk
     fake.reads.clear()
     getaround.sync_all(db, org)
     assert fake.reads == []
+
+
+# Relevés réels (location 10576285) : 107 640 → 108 974 km, carburant 80 % → 100 %
+CHECKIN = {"rental_id": 77, "mileage": 107640, "fuel_level": 80, "fuel_level_auto": True,
+           "occurred_at": "2026-12-04T08:31:24.000+01:00"}
+CHECKOUT = {"rental_id": 77, "mileage": 108974, "fuel_level": 100, "fuel_level_auto": True, "distance_driven": 1334,
+            "occurred_at": "2026-12-06T18:33:39.000+01:00"}
+
+
+class WithInspections(WithInvoices):
+    style = "check_in"  # le chemin qui répond chez Getaround (l'autre variante renvoie 404)
+
+    def __init__(self, *a, **kw):
+        super().__init__(*a, **kw)
+        self.inspections = {"checkin": CHECKIN, "checkout": CHECKOUT}
+
+    def __call__(self, request):
+        path = request.url.path.removeprefix("/owner/v1")
+        for kind, data in self.inspections.items():
+            name = kind if self.style == "checkin" else kind[:5] + "_" + kind[5:]
+            if path == f"/rentals/77/{name}.json":
+                return httpx.Response(200, json=data)
+        return super().__call__(request)
+
+
+def test_getaround_inspections_are_recorded_once(client, fleet, db, monkeypatch):
+    fake = WithInspections(now() - timedelta(days=3), now() - timedelta(days=2), invoices=())
+    org = setup(monkeypatch, db, fake)
+    assert getaround.sync_all(db, org)["inspections"] == 2
+    b = db.query(Booking).one()
+    cin, cout = b.inspection("checkin"), b.inspection("checkout")
+    assert (cin.mileage, cin.fuel_level, cout.mileage, cout.fuel_level) == (107640, 80, 108974, 100)
+    assert "1334 km parcourus" in cout.notes and cout.created_at.hour == 18
+    assert "108974" in client.get(f"/locations/{b.id}").text
+    fake.calls = []
+    assert getaround.sync_all(db, org)["inspections"] == 0  # déjà enregistrés : plus demandés
+    assert not any("check" in c for c in fake.calls)
+    assert getaround._inspection_style == "{part}_{rest}"
+
+
+def test_rental_without_inspection_yet(client, fleet, db, monkeypatch):
+    fake = WithInspections(now() - timedelta(hours=2), now() + timedelta(hours=5), invoices=())
+    fake.inspections = {"checkin": CHECKIN}
+    org = setup(monkeypatch, db, fake)
+    assert getaround.sync_all(db, org)["inspections"] == 1  # en cours : départ seulement
+    b = db.query(Booking).one()
+    assert b.inspection("checkin") and not b.inspection("checkout")

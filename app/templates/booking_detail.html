@@ -29,7 +29,7 @@
       <div class="field"><label>Observations</label><textarea name="notes"></textarea></div>
       <button class="btn primary">Enregistrer</button>
     </form></details>
-  {% else %}<p class="muted">{{ "Réalisé dans l'application Getaround par le locataire." if b.source == "getaround" else "Non réalisé." }}</p>{% endif %}
+  {% else %}<p class="muted">{{ "Réalisé dans l'application Getaround par le locataire ; le relevé (compteur, carburant) apparaît ici à la synchronisation suivante." if b.source == "getaround" else "Non réalisé." }}</p>{% endif %}
 </div>
 {% endmacro %}
 

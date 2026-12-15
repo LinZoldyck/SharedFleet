@@ -25,6 +25,7 @@ def fresh_db():
     Base.metadata.create_all(engine)
     security._attempts.clear()
     getaround._calls.clear()  # le limiteur d'appels Getaround compte sur tout le processus
+    getaround._inspection_style = ""  # variante de chemin des états des lieux retenue
     yield
 
 
