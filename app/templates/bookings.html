@@ -2,7 +2,7 @@
 {% block title %}Locations · SharedFleet{% endblock %}
 {% block content %}
 <div class="head">
-  <div><h1>Locations</h1><div class="sub">Getaround et locations directes, au même endroit</div></div>
+  <div><h1>Locations</h1><div class="sub">Getaround, Turo et locations directes, au même endroit</div></div>
   <div class="actions">
     <form method="post" action="/getaround/synchroniser"><button class="btn">Synchroniser Getaround</button></form>
     {% if user.role != "viewer" %}<a class="btn" href="/locations/import-getaround">Importer des locations Getaround</a>
@@ -24,7 +24,7 @@
           <input type="date" name="debut" value="{{ planning.first }}" aria-label="Afficher à partir du" style="padding:4px 8px;width:auto">
           <button class="btn small">Afficher</button></form>
       </div></div>
-    <div class="legend" style="margin:0"><span><i style="background:var(--series-1)"></i>Getaround</span><span><i style="background:var(--series-2)"></i>Direct</span></div>
+    <div class="legend" style="margin:0"><span><i style="background:var(--series-1)"></i>Getaround</span><span><i style="background:var(--series-3)"></i>Turo</span><span><i style="background:var(--series-2)"></i>Direct</span></div>
   </div>
   <div class="scroll"><div class="plan">
     <div class="row"><div></div><div class="days">{% for day in planning.days %}<div class="{{ 'we' if day.weekday() >= 5 }}">{% if day.date() == planning.today %}<b>Auj.</b>{% else %}{{ day.strftime("%d/%m") }}{% endif %}</div>{% endfor %}</div></div>

@@ -1,4 +1,6 @@
 """Outils communs aux pages : gabarits, messages flash, filtres d'affichage, lecture des formulaires."""
+import functools
+import hashlib
 from datetime import date, datetime
 from pathlib import Path
 
@@ -45,7 +47,21 @@ def liters(value) -> str:
 
 
 templates.env.filters.update(eur=eur, dt=fdt, date=fdate, liters=liters)
-templates.env.globals.update(STATUS=STATUS, ROLES=ROLES, ROLE_LEVEL=ROLE_LEVEL, now=now, config=config)
+STATIC_DIR = Path(__file__).parent / "static"
+
+
+def asset(path: str) -> str:
+    """URL d'un fichier statique avec sa version (empreinte du contenu) : après une mise à jour, le navigateur
+    recharge la feuille de style au lieu de garder l'ancienne en cache."""
+    try:
+        digest = hashlib.sha256((STATIC_DIR / path).read_bytes()).hexdigest()[:10]
+    except OSError:
+        return f"/static/{path}"
+    return f"/static/{path}?v={digest}"
+
+
+templates.env.globals.update(STATUS=STATUS, ROLES=ROLES, ROLE_LEVEL=ROLE_LEVEL, now=now, config=config,
+                             asset=functools.lru_cache(maxsize=32)(asset))
 
 
 def flash(request: Request, text: str, kind: str = "ok") -> None:

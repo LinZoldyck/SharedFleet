@@ -113,3 +113,14 @@ def test_no_message_is_sent(client, fleet, db, monkeypatch):
     post(client, export(trip("9", now() + timedelta(minutes=10), status="Réservés")))
     from app.services import scheduler
     assert scheduler.send_due_codes() == 0
+
+
+def test_stylesheet_url_changes_with_its_content(client, fleet, db):
+    """Après une mise à jour, le navigateur doit recharger la feuille de style (couleur Turo, barres du planning)."""
+    from app import web
+    page = client.get("/locations").text
+    assert f'href="{web.asset("app.css")}"' in page and "?v=" in web.asset("app.css")
+    assert ".plan a.bar.turo" in client.get(web.asset("app.css")).text
+    post(client, export(trip("7", FUTURE, status="Réservés")))
+    page = client.get("/locations").text
+    assert 'class="bar turo"' in page and "Turo</span>" in page

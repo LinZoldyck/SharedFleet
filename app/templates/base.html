@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}SharedFleet{% endblock %}</title>
-<link rel="stylesheet" href="/static/app.css">
+<link rel="stylesheet" href="{{ asset('app.css') }}">
 {% include "_head_icons.html" %}
 </head>
 <body>
@@ -30,6 +30,6 @@
   </main>
 </div>
 <div class="tip" id="tip"></div>
-<script src="/static/app.js"></script>
+<script src="{{ asset('app.js') }}"></script>
 </body>
 </html>
