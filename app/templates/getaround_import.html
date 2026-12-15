@@ -1,10 +1,13 @@
 {% extends "base.html" %}
-{% block title %}{{ "Import des locations Getaround" if kind == "getaround" else "Import des locations directes" }} · SharedFleet{% endblock %}
+{% block title %}{{ {"getaround": "Import des locations Getaround", "turo": "Import des voyages Turo"}.get(kind, "Import des locations directes") }} · SharedFleet{% endblock %}
 {% block content %}
 <div class="head">
   {% if kind == "getaround" %}<div><h1>Import manuel des locations Getaround</h1>
     <div class="sub">Collez les locations relevées dans l'espace propriétaire Getaround. Réimporter le même tableau ne crée jamais de doublon.</div></div>
   <a class="btn" href="/locations?f=getaround">Voir les locations Getaround</a>
+  {% elif kind == "turo" %}<div><h1>Import des voyages Turo</h1>
+    <div class="sub">Turo n'a pas d'API : importez l'export CSV des revenus des voyages. Réimporter le même fichier ne crée jamais de doublon (clé : n° de réservation) ; aucun SMS ni e-mail n'est envoyé.</div></div>
+  <a class="btn" href="/locations?f=turo">Voir les voyages Turo</a>
   {% else %}<div><h1>Import des locations directes déjà réalisées</h1>
     <div class="sub">Reprise d'historique : aucun code d'accès, aucun SMS ni e-mail au client, calendrier Getaround inchangé. Réimporter le même tableau ne crée jamais de doublon (clé : n° de contrat).</div></div>
   <a class="btn" href="/locations?f=direct">Voir les locations directes</a>{% endif %}
@@ -19,7 +22,7 @@
     {% for key, (label, color) in actions.items() %}<span class="badge {{ color }}">{{ label }} : {{ counts[key] }}</span>{% endfor %}
   </div>
   <div class="scroll"><table>
-    <thead><tr><th>#</th><th>{{ "Getaround" if kind == "getaround" else "Contrat" }}</th><th>Véhicule</th><th>Début</th><th>Fin</th><th class="r">CA HT</th><th>Action</th><th>Détail</th></tr></thead>
+    <thead><tr><th>#</th><th>{{ {"getaround": "Getaround", "turo": "Réservation"}.get(kind, "Contrat") }}</th><th>Véhicule</th><th>Début</th><th>Fin</th><th class="r">CA HT</th><th>Action</th><th>Détail</th></tr></thead>
     <tbody>{% for r in rows %}
       <tr>
         <td class="num">{{ r.index }}</td>
@@ -35,14 +38,17 @@
 </div>
 {% endif %}
 
-<form class="card" method="post" action="{{ url }}">
+<form class="card" method="post" action="{{ url }}"{% if kind == "turo" %} enctype="multipart/form-data"{% endif %}>
+  {% if kind == "turo" %}<div class="field"><label for="fichier">Fichier CSV exporté depuis Turo</label>
+    <input type="file" id="fichier" name="fichier" accept=".csv,text/csv"></div>{% endif %}
   <div class="field">
-    <label for="payload">Tableau JSON des locations</label>
+    <label for="payload">{{ "… ou contenu du fichier CSV" if kind == "turo" else "Tableau JSON des locations" }}</label>
     <textarea id="payload" name="payload" spellcheck="false" style="min-height:280px;font-family:ui-monospace,Menlo,monospace;font-size:.86rem" placeholder="{{ example }}">{{ text }}</textarea>
     {% if kind == "getaround" %}<div class="help">Heures de Paris, au format <span class="mono">2026-11-27T12:00</span>. Statut : <span class="mono">confirmee</span> ou <span class="mono">annulee</span>.
       <span class="mono">montant</span> = virement net reçu de Getaround (peut être négatif). Le chiffre d'affaires en est déduit : prix TTC = (virement + retenues) ÷ (1 − {{ fee_rate }} % de frais de service). Champs facultatifs : <span class="mono">prix_ttc</span> et <span class="mono">frais_service</span> (montants exacts, s'ils sont affichés dans l'espace propriétaire), <span class="mono">retenues</span> (carburant, frais retenus par Getaround), <span class="mono">revenus_complementaires</span> (liste de frais facturés en plus et compris dans le virement : <span class="mono">{"type": "retard", "montant": 25}</span> ; types : retard, km_supplementaires, carburant, gestion_amende, refacturation_amende, nettoyage, dommages, autre ; montant TTC ; <span class="mono">libelle</span> et <span class="mono">tva</span> facultatifs), <span class="mono">km</span>, <span class="mono">locataire</span>, <span class="mono">assurance</span>
       ({{ "ajouté au revenu : option « inclure l'assurance » cochée" if with_insurance else "ignoré : option « inclure l'assurance » décochée" }}).
       <br><strong>Location déjà importée :</strong> seuls <span class="mono">getaround_id</span> et <span class="mono">statut</span> sont nécessaires ; <span class="mono">plaque</span>, <span class="mono">debut</span>/<span class="mono">fin</span> et <span class="mono">montant</span> omis = valeurs enregistrées conservées. Exemple pour ajouter des frais facturés après coup : <span class="mono">{"getaround_id": "123456", "statut": "confirmee", "revenus_complementaires": [{"type": "carburant", "montant": 22.5}]}</span> — le prix de la location ne change pas{{ ", le virement est augmenté des frais" if extras_in_payout else "" }}.</div>
+    {% elif kind == "turo" %}<div class="help">Véhicule reconnu par l'immatriculation (« FR #FS557HR »). « Total des revenus » = virement Turo. Les frais (distance supplémentaire, retard, nettoyage, carburant, péages…) deviennent des revenus complémentaires ; le reste est le prix de la location, CA reconstitué avec une part Turo de {{ turo_fee }} % (Réglages → Turo). Les relevés du compteur deviennent les états des lieux.</div>
     {% else %}<div class="help">Heures de Paris (<span class="mono">2026-11-03T08:00</span>). Obligatoires : <span class="mono">contrat_ref</span>, <span class="mono">plaque</span>, <span class="mono">client</span> (raison sociale, ou prénom et nom d'un client existant), <span class="mono">debut</span>, <span class="mono">fin</span>, <span class="mono">prix_ht</span>. Facultatifs : <span class="mono">tva</span> (20 par défaut), <span class="mono">km_inclus</span> et <span class="mono">depot</span> (valeurs du véhicule par défaut).</div>{% endif %}
   </div>
   <div class="actions">

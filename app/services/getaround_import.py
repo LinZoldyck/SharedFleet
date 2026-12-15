@@ -293,7 +293,7 @@ def _decide(row: Row) -> None:
     row.action, row.reasons = ("update", changes) if changes else ("unchanged", ["Déjà à jour."])
 
 
-def apply(db: Session, org: Organization, rows: list[Row]) -> None:
+def apply(db: Session, org: Organization, rows: list[Row], source: str = "getaround") -> None:
     """Applique les lignes valides en une seule transaction. Les lignes en erreur sont ignorées."""
     for row in rows:
         if row.action in ("error", "unchanged"):
@@ -303,7 +303,7 @@ def apply(db: Session, org: Organization, rows: list[Row]) -> None:
             b.status = "cancelled"
             continue
         if row.action == "create":
-            b = row.booking = Booking(org_id=org.id, source="getaround", external_id=row.getaround_id, vat_rate=0,
+            b = row.booking = Booking(org_id=org.id, source=source, external_id=row.getaround_id, vat_rate=0,
                                       created_at=now())
             db.add(b)
         b.vehicle_id = row.vehicle.id

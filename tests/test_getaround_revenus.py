@@ -91,7 +91,7 @@ def test_dashboard_margin_and_vat(client, fleet, db):
     assert vat["deductible_fees"] == round(2 + (5.80 - 4.83), 2)
     assert vat["payouts"] == round(108 - 51.20, 2)
     page = client.get("/?p=annee").text
-    assert "TVA collectée" in page and "TVA déductible" in page and "Virements Getaround" in page
+    assert "TVA collectée" in page and "TVA déductible" in page and "Virements des plateformes" in page
 
 
 def test_direct_rentals_are_untouched(client, fleet, db):

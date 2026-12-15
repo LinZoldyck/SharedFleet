@@ -29,7 +29,7 @@
       <div class="field"><label>Observations</label><textarea name="notes"></textarea></div>
       <button class="btn primary">Enregistrer</button>
     </form></details>
-  {% else %}<p class="muted">{{ "Réalisé dans l'application Getaround par le locataire ; le relevé (compteur, carburant) apparaît ici à la synchronisation suivante." if b.source == "getaround" else "Non réalisé." }}</p>{% endif %}
+  {% else %}<p class="muted">{{ {"getaround": "Réalisé dans l'application Getaround par le locataire ; le relevé (compteur, carburant) apparaît ici à la synchronisation suivante.", "turo": "Réalisé dans l'application Turo ; le compteur apparaît ici à l'import de l'export CSV."}.get(b.source, "Non réalisé.") }}</p>{% endif %}
 </div>
 {% endmacro %}
 
@@ -50,7 +50,7 @@
     <dl class="kv">
       <dt>Véhicule</dt><dd><a href="/vehicules/{{ b.vehicle.id }}">{{ b.vehicle.label }}</a></dd>
       <dt>Durée</dt><dd>{{ b.days }} jour(s)</dd>
-      {% if b.source == "getaround" %}
+      {% if b.source in ("getaround", "turo") %}
       <dt>Prix de la location</dt><dd class="num">{{ b.price_ttc|eur }} TTC</dd>
       <dt>Chiffre d'affaires</dt><dd class="num"><b>{{ b.price_ht|eur }} HT</b> <small class="muted">+ {{ b.vat_amount|eur }} de TVA collectée ({{ "%g"|format(b.vat_rate) }} %)</small></dd>
       <dt>Frais de service</dt><dd class="num">− {{ (b.platform_fee or 0)|eur }} TTC <small class="muted">soit {{ (b.platform_fee_ht or 0)|eur }} HT + {{ b.platform_fee_vat|eur }} de TVA déductible</small></dd>
@@ -63,12 +63,12 @@
       {% if b.source == "direct" %}<dt>Prix TTC</dt><dd class="num">{{ b.price_ttc|eur }} (TVA {{ "%g"|format(b.vat_rate) }} %)</dd>
       <dt>Km inclus</dt><dd>{{ b.km_included }} km</dd><dt>Dépôt de garantie</dt><dd class="num">{{ b.deposit|eur }}</dd>
       <dt>Contrat</dt><dd>{% if b.historical %}Signé hors application{% if b.contract_ref %} — contrat d'origine n° <b>{{ b.contract_ref }}</b>{% endif %}{% elif b.accepted_at %}Accepté par {{ b.accepted_by }} le {{ b.accepted_at|dt }}{% else %}En attente d'acceptation{% endif %}</dd>{% endif %}
-      {% if b.source == "getaround" and b.imported_km is not none %}<dt>Km parcourus</dt><dd>{{ b.imported_km }} km</dd>{% endif %}
+      {% if b.source in ("getaround", "turo") and b.imported_km is not none %}<dt>Km parcourus</dt><dd>{{ b.imported_km }} km</dd>{% endif %}
       {% if b.notes and b.source == "direct" %}<dt>Conditions</dt><dd>{{ b.notes }}</dd>{% endif %}
     </dl>
   </div>
   <div class="card">
-    <h2>{{ "Conducteur" if b.source == "getaround" else "Client" }}</h2>
+    <h2>{{ "Conducteur" if b.source in ("getaround", "turo") else "Client" }}</h2>
     {% set c = b.customer %}
     {% if c %}<dl class="kv">
       <dt>Nom</dt><dd><a href="/clients/{{ c.id }}">{{ c.label }}</a>{% if c.company_name and c.person %} — {{ c.person }}{% endif %}</dd>
@@ -151,7 +151,7 @@
   {% if b.charges %}
   <table>{% for c in b.charges %}
     <tr><td style="padding:7px 0"><b>{{ extra_label(c.kind) }}</b>{% if c.label %} <small class="muted">— {{ c.label }}</small>{% endif %}
-        {% if c.source == "import" %}<span class="badge blue" title="Saisi par l'import Getaround, compris dans le virement">import</span>{% elif c.source == "getaround" %}<span class="badge blue" title="Lu dans les factures Getaround (API), compris dans le virement">facture Getaround</span>{% endif %}</td>
+        {% if c.source == "import" %}<span class="badge blue" title="Saisi par l'import, compris dans le virement">import</span>{% elif c.source == "getaround" %}<span class="badge blue" title="Lu dans les factures Getaround (API), compris dans le virement">facture Getaround</span>{% endif %}</td>
       <td class="r num" style="white-space:nowrap">{{ c.amount_ttc|eur }} TTC<br><small class="muted">{{ c.amount_ht|eur }} HT · TVA {{ "%g"|format(c.vat_rate) }} %</small></td>
       <td class="r" style="width:1%">{% if user.role != "viewer" %}<form method="post" action="/locations/{{ b.id }}/revenus/{{ c.id }}/supprimer" data-confirm="Supprimer ce revenu ?"><button class="btn small danger" aria-label="Supprimer">✕</button></form>{% endif %}</td></tr>{% endfor %}
   </table>
@@ -164,7 +164,7 @@
     <div><label for="x_vat">TVA % <span class="opt">(sinon taux du type)</span></label><input type="text" id="x_vat" name="vat" inputmode="decimal"></div>
     <button class="btn primary">Ajouter</button>
   </form>
-  <small class="muted">{% if b.source == "getaround" %}Ajoutés ici : revenus perçus <b>en dehors</b> du virement Getaround. Ceux qui arrivent dans le virement se saisissent par l'import.{% else %}Les kilomètres et le carburant sont déjà calculés à la restitution : n'ajoutez ici que ce qui n'y figure pas. Chaque ligne apparaît sur la facture.{% endif %}</small>
+  <small class="muted">{% if b.source in ("getaround", "turo") %}Ajoutés ici : revenus perçus <b>en dehors</b> du virement {{ "Turo" if b.source == "turo" else "Getaround" }}. Ceux qui arrivent dans le virement viennent de l'import ou des factures.{% else %}Les kilomètres et le carburant sont déjà calculés à la restitution : n'ajoutez ici que ce qui n'y figure pas. Chaque ligne apparaît sur la facture.{% endif %}</small>
   {% endif %}
 </div>
 

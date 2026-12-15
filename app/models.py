@@ -134,7 +134,7 @@ class Booking(Base):
     org_id: Mapped[int] = mapped_column(ForeignKey("organizations.id"), index=True)
     vehicle_id: Mapped[int] = mapped_column(ForeignKey("vehicles.id"), index=True)
     customer_id: Mapped[Optional[int]] = mapped_column(ForeignKey("customers.id"))
-    source: Mapped[str] = mapped_column(String(20), default="direct")  # direct | getaround
+    source: Mapped[str] = mapped_column(String(20), default="direct")  # direct | getaround | turo
     external_id: Mapped[Optional[str]] = mapped_column(String(40))  # id de location Getaround
     starts_at: Mapped[datetime] = mapped_column(DateTime, index=True)
     ends_at: Mapped[datetime] = mapped_column(DateTime, index=True)
@@ -250,7 +250,8 @@ class Booking(Base):
 
     @property
     def reference(self) -> str:
-        return f"GA-{self.external_id}" if self.source == "getaround" else f"LOC-{self.id:05d}"
+        prefix = {"getaround": "GA", "turo": "TU"}.get(self.source)
+        return f"{prefix}-{self.external_id}" if prefix else f"LOC-{self.id:05d}"
 
     @property
     def days(self) -> int:

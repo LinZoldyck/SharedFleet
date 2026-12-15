@@ -19,7 +19,7 @@
 {%- endmacro %}
 
 {% macro source(b) -%}
-<span class="badge {{ 'blue' if b.source == 'getaround' else 'amber' }}">{{ 'Getaround' if b.source == 'getaround' else 'Direct' }}</span>
+<span class="badge {{ {'getaround': 'blue', 'turo': 'green'}.get(b.source, 'amber') }}">{{ {'getaround': 'Getaround', 'turo': 'Turo'}.get(b.source, 'Direct') }}</span>
 {%- endmacro %}
 
 {% macro field(name, label, value="", type="text", required=false, help="", placeholder="", optional=false, attrs="") -%}

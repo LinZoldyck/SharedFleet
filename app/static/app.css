@@ -5,7 +5,7 @@
   --green: #15803d; --green-soft: #dcfce7; --red: #b91c1c; --red-soft: #fee2e2;
   --amber: #a16207; --amber-soft: #fef3c7; --blue: #1d4ed8; --blue-soft: #dbeafe; --gray-soft: #eef0f4;
   /* graphiques : palette catégorielle validée (ordre fixe) */
-  --series-1: #2a78d6; --series-2: #eb6834; --chart-neg: #d03b3b; --grid: #e9ebf0;
+  --series-1: #2a78d6; --series-2: #eb6834; --series-3: #1f9d6b; --chart-neg: #d03b3b; --grid: #e9ebf0;
   --radius: 14px; --shadow: 0 1px 2px rgba(15, 23, 42, .05), 0 4px 16px rgba(15, 23, 42, .04);
 }
 * { box-sizing: border-box; }
@@ -113,7 +113,7 @@ details.data summary { cursor: pointer; color: var(--muted); font-size: .86rem; 
 .plan .days { display: grid; grid-template-columns: repeat(14, 1fr); font-size: .74rem; color: var(--muted); text-align: center; padding: 7px 0; background: #fafbfd; }
 .plan .days .we { color: #94a3b8; } .plan .days b { color: var(--ink); }
 .plan a.bar { position: absolute; top: 9px; height: 28px; border-radius: 7px; color: #fff; font-size: .74rem; font-weight: 600; padding: 5px 7px; overflow: hidden; white-space: nowrap; min-width: 6px; }
-.plan a.bar.getaround { background: var(--series-1); } .plan a.bar.direct { background: var(--series-2); }
+.plan a.bar.getaround { background: var(--series-1); } .plan a.bar.direct { background: var(--series-2); } .plan a.bar.turo { background: var(--series-3); }
 .plan .nowline { position: absolute; top: 0; bottom: 0; width: 2px; background: #0f172a; opacity: .55; }
 
 /* --- messagerie --- */

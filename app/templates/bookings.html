@@ -6,6 +6,7 @@
   <div class="actions">
     <form method="post" action="/getaround/synchroniser"><button class="btn">Synchroniser Getaround</button></form>
     {% if user.role != "viewer" %}<a class="btn" href="/locations/import-getaround">Importer des locations Getaround</a>
+    <a class="btn" href="/locations/import-turo">Importer des voyages Turo</a>
     <a class="btn" href="/locations/import-directes">Importer des locations directes passées</a>{% endif %}
     <a class="btn primary" href="/locations/nouvelle">+ Nouvelle location directe</a>
   </div>
@@ -41,7 +42,7 @@
 </div>
 
 <div class="head" style="margin:22px 0 12px">
-  <div class="tabs">{% for key, label in [("actives", "À venir et en cours"), ("direct", "Directes"), ("getaround", "Getaround"), ("toutes", "Toutes")] %}<a class="{{ 'on' if f == key }}" href="/locations?f={{ key }}{{ '&debut=' ~ planning.first if not planning.is_today }}">{{ label }}</a>{% endfor %}</div>
+  <div class="tabs">{% for key, label in [("actives", "À venir et en cours"), ("direct", "Directes"), ("getaround", "Getaround"), ("turo", "Turo"), ("toutes", "Toutes")] %}<a class="{{ 'on' if f == key }}" href="/locations?f={{ key }}{{ '&debut=' ~ planning.first if not planning.is_today }}">{{ label }}</a>{% endfor %}</div>
 </div>
 <div class="card flush"><div class="scroll">
   {% if bookings %}

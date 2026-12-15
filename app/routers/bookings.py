@@ -46,7 +46,7 @@ def list_bookings(request: Request, f: str = "actives", debut: str = "", user: U
     q = db.query(Booking).filter_by(org_id=user.org_id)
     if f == "actives":  # d'après les dates : une location passée n'est plus « à venir », même sans état des lieux
         q = q.filter(Booking.status != "cancelled", Booking.ends_at >= now()).order_by(Booking.starts_at)
-    elif f in ("direct", "getaround"):
+    elif f in ("direct", "getaround", "turo"):
         q = q.filter_by(source=f).order_by(Booking.starts_at.desc())
     else:
         q = q.order_by(Booking.starts_at.desc())

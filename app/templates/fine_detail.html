@@ -35,7 +35,7 @@
     <p>Un FPS ne se « désigne » pas : il est dû par le titulaire de la carte grise. Vous le payez, puis vous le refacturez au locataire.</p>
     <ol style="padding-left:18px;margin:0 0 12px">
       <li>Payez le FPS — l'extension Chrome pré-remplit le numéro d'avis et la plaque sur le site de paiement.</li>
-      <li>{% if b and b.source == "getaround" %}Déclarez-le à Getaround depuis la location pour être remboursé.{% else %}Refacturez-le au client ({{ fine.amount|eur }} + {{ fee|eur }} HT de frais de gestion).{% endif %}</li>
+      <li>{% if b and b.source in ("getaround", "turo") %}Déclarez-le à {{ "Turo" if b.source == "turo" else "Getaround" }} depuis la location pour être remboursé.{% else %}Refacturez-le au client ({{ fine.amount|eur }} + {{ fee|eur }} HT de frais de gestion).{% endif %}</li>
     </ol>
     {% if b and b.source == "direct" and fine.status != "done" and user.role != "viewer" %}
     <form method="post" action="/contraventions/{{ fine.id }}/refacturer" style="margin-bottom:10px"><button class="btn primary">Refacturer au client</button></form>{% endif %}

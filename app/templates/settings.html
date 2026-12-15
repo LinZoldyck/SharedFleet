@@ -49,6 +49,18 @@
   <span><a class="btn" href="/reglages-getaround-explorer">Données brutes</a> <button class="btn">Tester la connexion Getaround</button></span>
 </form>
 
+<div class="card" id="turo">
+  <h2>Turo</h2>
+  <p class="muted">Turo n'a pas d'API : les voyages s'importent depuis l'export CSV (<a href="/locations/import-turo">Locations → Importer des voyages Turo</a>).</p>
+  <form method="post" action="/reglages/turo">
+    <div class="grid g3">
+      {{ field("turo_fee_rate", "Part prélevée par Turo (% du prix payé par le voyageur)", s.turo_fee_rate, attrs='inputmode="decimal"', help="Sert à reconstituer le chiffre d'affaires à partir de ce que Turo vous verse. 0 : CA = montant versé.") }}
+      {{ field("turo_fee_vat_rate", "TVA sur la part Turo (%)", s.turo_fee_vat_rate, attrs='inputmode="decimal"') }}
+    </div>
+    <button class="btn primary">Enregistrer</button>
+  </form>
+</div>
+
 <div class="card" id="revenus">
   <h2>Revenus complémentaires — taux de TVA par type</h2>
   <p class="help" style="margin-top:-6px">Frais facturés en plus de la location (montants TTC). Le taux est appliqué aux nouvelles lignes ; il reste modifiable ligne par ligne. À valider avec votre comptable.</p>

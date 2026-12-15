@@ -12,6 +12,8 @@ MONTHS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "s
 PERIODS = {"mois": "Ce mois-ci", "precedent": "Mois dernier", "annee": "12 derniers mois"}
 
 
+PLATFORMS = ("getaround", "turo")  # locations via une plateforme : frais et retenues = coûts
+
 def _month_start(d: date, offset: int = 0) -> datetime:
     index = d.year * 12 + d.month - 1 + offset
     return datetime(index // 12, index % 12 + 1, 1)
@@ -46,7 +48,7 @@ def _extras_by_kind(bookings) -> dict[str, float]:
 
 def _platform_costs(b: Booking) -> float:
     """Charges propres à une location Getaround : frais de service HT + retenues."""
-    return (b.platform_fee_ht or 0) + (b.deductions or 0) if b.source == "getaround" else 0.0
+    return (b.platform_fee_ht or 0) + (b.deductions or 0) if b.source in PLATFORMS else 0.0
 
 
 def share(value: float, total: float) -> float | None:
@@ -62,15 +64,18 @@ def compute(db: Session, org_id: int, period: str = "mois") -> dict:
     bookings = db.query(Booking).filter(Booking.org_id == org_id, Booking.status != "cancelled").all()
     in_period = [b for b in bookings if start <= b.starts_at < end]
 
-    revenue = {"getaround": 0.0, "direct": 0.0}
+    revenue = {"getaround": 0.0, "turo": 0.0, "direct": 0.0}
     for b in in_period:
         revenue[b.source] += b.revenue_ht  # location + revenus complémentaires
     total_revenue = sum(revenue.values())
     expenses = db.query(Expense).filter(Expense.org_id == org_id, Expense.spent_on >= start.date(),
                                         Expense.spent_on < end.date()).all()
     # Getaround : les frais de service (HT) et les retenues sont des charges de la location
-    platform = {"Frais de service Getaround": sum(b.platform_fee_ht or 0 for b in in_period),
-                "Retenues Getaround (carburant, frais…)": sum(b.deductions or 0 for b in in_period if b.source == "getaround")}
+    platform = {"Frais de service Getaround": sum(b.platform_fee_ht or 0 for b in in_period if b.source == "getaround"),
+                "Retenues Getaround (carburant, frais…)": sum(b.deductions or 0 for b in in_period if b.source == "getaround"),
+                "Part Turo": sum(b.platform_fee_ht or 0 for b in in_period if b.source == "turo"),
+                "Retenues Turo": sum(b.deductions or 0 for b in in_period if b.source == "turo")}
+    platform = {k: v for k, v in platform.items() if v or "Getaround" in k}
     variable = sum(e.amount for e in expenses) + sum(platform.values())
     fixed = _fixed_costs(vehicles, start, elapsed_end)
     costs = variable + fixed
@@ -111,10 +116,11 @@ def compute(db: Session, org_id: int, period: str = "mois") -> dict:
         m_exp = sum(e.amount for e in db.query(Expense).filter(
             Expense.org_id == org_id, Expense.spent_on >= m_start.date(), Expense.spent_on < m_end.date()))
         g = sum(b.revenue_ht for b in m_book if b.source == "getaround")
+        tu = sum(b.revenue_ht for b in m_book if b.source == "turo")
         d = sum(b.revenue_ht for b in m_book if b.source == "direct")
         c = m_exp + _fixed_costs(vehicles, m_start, min(m_end, t)) + sum(_platform_costs(b) for b in m_book)
         months.append({"label": f"{MONTHS[m_start.month - 1]} {m_start.year % 100:02d}", "short": MONTHS[m_start.month - 1],
-                       "getaround": g, "direct": d, "revenue": g + d, "costs": c, "margin": g + d - c})
+                       "getaround": g, "turo": tu, "direct": d, "revenue": g + tu + d, "costs": c, "margin": g + tu + d - c})
 
     upcoming = sorted((b for b in bookings if b.ends_at >= t and b.status in ("confirmed", "in_progress")),
                       key=lambda b: b.starts_at)[:6]
@@ -134,8 +140,9 @@ def compute(db: Session, org_id: int, period: str = "mois") -> dict:
         "extras_ht": sum(b.extras_ht for b in in_period),
         "extras_by_kind": _extras_by_kind(in_period),
         "vat": {"collected": round(sum(b.vat_collected for b in in_period), 2),
-                "deductible_fees": round(sum(b.platform_fee_vat for b in in_period if b.source == "getaround"), 2),
-                "payouts": round(sum(b.payout or 0 for b in in_period if b.source == "getaround"), 2)},
+                "deductible_fees": round(sum(b.platform_fee_vat for b in in_period if b.source in PLATFORMS), 2),
+                "payouts": round(sum(b.payout or 0 for b in in_period if b.source in PLATFORMS), 2)},
+        "has_turo": any(b.source == "turo" for b in bookings),
         "todo": {
             "fines": db.query(Fine).filter(Fine.org_id == org_id, Fine.status.in_(("to_review", "matched", "unmatched"))).count(),
             "messages": db.query(Message).filter(Message.org_id == org_id, Message.direction == "in",
