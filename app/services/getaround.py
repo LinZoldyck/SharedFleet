@@ -82,6 +82,18 @@ class GetaroundClient:
     def car(self, car_id) -> dict:
         return self._request("GET", f"/cars/{car_id}.json").json()
 
+    def probe(self, path: str) -> tuple[int, object]:
+        """GET brut qui ne lève pas d'erreur HTTP : (code, contenu JSON ou texte). Pour explorer l'API."""
+        self._throttle()
+        try:
+            r = self.http.get(path)
+        except httpx.HTTPError as exc:
+            return 0, str(exc)
+        try:
+            return r.status_code, r.json()
+        except ValueError:
+            return r.status_code, r.text[:500]
+
     def invoice_ids(self, start: datetime, end: datetime) -> list[int]:
         return [i["id"] for i in self._list("/invoices.json", {"start_date": to_iso(start), "end_date": to_iso(end)})]
 
@@ -479,15 +491,25 @@ def diagnose(db: Session, org: Organization, days_back: int = BOOKED_DAYS_BACK, 
     return steps
 
 
+PROBE_PATHS = ("/rentals/{id}/checkin.json", "/rentals/{id}/checkout.json", "/rentals/{id}/check_in.json",
+               "/rentals/{id}/check_out.json", "/rentals/{id}/checkins.json", "/rentals/{id}/checkouts.json",
+               "/rentals/{id}/trips.json", "/rentals/{id}/trip.json", "/rentals/{id}/damages.json",
+               "/rentals/{id}/photos.json")
+
+
 def explore(org: Organization, rental_id: str = "", days: int = 30, limit: int = 5) -> dict:
     """Lecture seule : contenu brut renvoyé par l'API (location et factures), pour repérer où figurent les frais
     supplémentaires (km, carburant, retard…). N'écrit rien en base et n'appelle que des GET."""
     api, t = client_for(org), now()
     if not api:
         raise GetaroundError("Aucun jeton Getaround enregistré.")
-    out: dict = {"rental": None, "invoices": [], "total": 0, "keys": []}
+    out: dict = {"rental": None, "invoices": [], "total": 0, "keys": [], "probes": []}
     if rental_id:
         out["rental"] = api.rental(rental_id)
+        # États des lieux : chemins non documentés ici, on essaie les plus probables (GET seulement)
+        for path in PROBE_PATHS:
+            code, body = api.probe(path.format(id=rental_id))
+            out["probes"].append({"path": path.format(id=rental_id), "status": code, "body": body})
     ids = sorted(api.invoice_ids(t - timedelta(days=days), t), reverse=True)
     out["total"] = len(ids)
     others = []

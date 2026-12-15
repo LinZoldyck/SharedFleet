@@ -377,5 +377,6 @@ def test_raw_explorer_is_read_only(client, connected, db):
     page = client.get("/reglages-getaround-explorer?location=77&jours=30").text
     assert "Location 77" in page and "12050" in page and "Facture 31" in page and "total_price" in page
     assert db.query(Booking).count() == 0  # rien d'écrit
-    assert set(fake.calls) == {"/owner/v1/rentals/77.json", "/owner/v1/invoices.json", "/owner/v1/invoices/31.json"}
+    assert all(c.startswith("/owner/v1/rentals/77") or c.startswith("/owner/v1/invoices") for c in fake.calls)
+    assert "/rentals/77/checkout.json" in page and "États des lieux" in page
     assert "Aucune facture ne cite la location 77" in page  # la facture factice ne cite pas la location

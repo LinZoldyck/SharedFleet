@@ -16,6 +16,11 @@
 {% if error %}<div class="card"><span class="badge red">Erreur</span> {{ error }}</div>{% endif %}
 {% if data %}
   {% if data.rental %}<div class="card"><h2>Location {{ rental_id }}</h2><pre class="mono" style="white-space:pre-wrap;word-break:break-word;font-size:.8rem;max-height:480px;overflow:auto">{{ pretty(data.rental) }}</pre></div>{% endif %}
+  {% if data.probes %}<div class="card"><h2>États des lieux (essais)</h2>
+    <p class="muted">Chemins essayés en lecture seule. 404 = n'existe pas ; 200 = données disponibles.</p>
+    {% for p in data.probes %}<div style="padding:6px 0;border-top:1px solid var(--line)"><span class="badge {{ 'green' if p.status == 200 else 'red' if p.status in (0, 500) else '' }}">{{ p.status or "erreur" }}</span> <span class="mono">{{ p.path }}</span>
+      {% if p.status == 200 %}<pre class="mono" style="white-space:pre-wrap;word-break:break-word;font-size:.8rem;max-height:480px;overflow:auto">{{ pretty(p.body) }}</pre>{% endif %}</div>{% endfor %}
+  </div>{% endif %}
   <div class="card"><h2>Factures</h2>
     <p class="muted">{{ data.total }} facture(s) sur la période ; {{ data.invoices|length }} affichée(s){% if rental_id and data.matched %} pour cette location{% endif %} (5 au plus).</p>
     {% if not data.matched %}<p><span class="badge">Info</span> Aucune facture ne cite la location {{ rental_id }} : voici les plus récentes, pour voir leur structure.</p>{% endif %}
