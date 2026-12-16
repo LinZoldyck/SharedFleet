@@ -3,7 +3,7 @@ from datetime import date, datetime, timedelta
 
 import pytest
 
-from app.models import Booking, Organization, Vehicle, VehicleCost
+from app.models import Booking, Vehicle, VehicleCost
 from app.services import dashboard, fixed_costs
 from app.timeutil import now
 

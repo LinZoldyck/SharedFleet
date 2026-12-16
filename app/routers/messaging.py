@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from sqlalchemy.orm import Session
 
 from ..db import get_db
-from ..models import Booking, Message, Organization, User
+from ..models import Message, Organization, User
 from ..security import current_user, manager
 from ..services import assistant, getaround, settings
 from ..web import flash, owned, redirect, render

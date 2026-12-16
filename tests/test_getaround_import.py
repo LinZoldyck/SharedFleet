@@ -5,8 +5,8 @@ from datetime import timedelta
 import httpx
 import pytest
 
-from app.models import Booking, Customer, EventLog, Invoice, Organization, User, Vehicle
-from app.services import dashboard, getaround, getaround_import, scheduler, settings
+from app.models import Booking, Customer, EventLog, Invoice, Organization
+from app.services import dashboard, getaround, scheduler, settings
 from app.timeutil import now
 
 from .conftest import new_client

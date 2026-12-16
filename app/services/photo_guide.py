@@ -4,7 +4,7 @@ Les vues extérieures montrent le véhicule vu de dessus (avant en haut), la pos
 photo et ligne de visée) et, en couleur, les faces qui doivent apparaître sur la photo. Les dessins sont générés ici en
 SVG : pas de fichier image à maintenir, rendu net sur tous les écrans, couleurs reprises du thème.
 """
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 from markupsafe import Markup
 

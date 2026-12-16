@@ -3,8 +3,8 @@ import csv
 import io
 from datetime import timedelta
 
-from app.models import Booking, BookingCharge, Inspection, Organization
-from app.services import dashboard, settings, turo_import
+from app.models import Booking, BookingCharge, Inspection
+from app.services import dashboard, turo_import
 from app.timeutil import now
 
 URL = "/locations/import-turo"

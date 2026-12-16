@@ -3,10 +3,10 @@ from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
 from fastapi.responses import Response
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from ..db import get_db
-from ..models import Booking, BookingCharge, Customer, Organization, User, Vehicle
+from ..models import Booking, BookingCharge, Customer, User, Vehicle
 from ..security import admin, current_user, manager
 from ..services import bookings as svc
 from ..services import email, extra_revenue, getaround, invoicing, media, pdf
@@ -43,7 +43,8 @@ def _planning(db: Session, org_id: int, vehicles: list[Vehicle], first_day=None)
 @router.get("/locations")
 def list_bookings(request: Request, f: str = "actives", debut: str = "", user: User = Depends(current_user),
                   db: Session = Depends(get_db)):
-    q = db.query(Booking).filter_by(org_id=user.org_id)
+    q = (db.query(Booking).options(selectinload(Booking.vehicle), selectinload(Booking.customer), selectinload(Booking.charges))
+         .filter_by(org_id=user.org_id))
     if f == "actives":  # d'après les dates : une location passée n'est plus « à venir », même sans état des lieux
         q = q.filter(Booking.status != "cancelled", Booking.ends_at >= now()).order_by(Booking.starts_at)
     elif f in ("direct", "getaround", "turo"):
@@ -239,7 +240,7 @@ def send_code(bid: int, request: Request, channel: str = Form("auto"), user: Use
 def cancel(bid: int, request: Request, user: User = Depends(manager), db: Session = Depends(get_db)):
     b = owned(db, Booking, bid, user)
     if b.source != "direct":
-        flash(request, "Une location Getaround s'annule depuis Getaround.", "error")
+        flash(request, f"Une location {b.platform_name} s'annule depuis {b.platform_name}.", "error")
         return redirect(f"/locations/{bid}")
     b.status = "cancelled"
     db.commit()
@@ -272,7 +273,7 @@ async def staff_inspection(bid: int, kind: str, request: Request, mileage: str =
 def invoice_booking(bid: int, request: Request, user: User = Depends(manager), db: Session = Depends(get_db)):
     b = owned(db, Booking, bid, user)
     if b.source != "direct":
-        flash(request, "Les locations Getaround sont facturées par Getaround.", "error")
+        flash(request, f"Les locations {b.platform_name} sont facturées par {b.platform_name}.", "error")
         return redirect(f"/locations/{bid}")
     try:
         inv = invoicing.create_invoice(db, user.org, b.customer, invoicing.booking_lines(b),

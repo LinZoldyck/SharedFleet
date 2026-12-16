@@ -2,7 +2,7 @@
 import math
 from datetime import date, datetime, timedelta
 
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from ..models import Booking, Expense, Fine, Message, Vehicle
 from ..timeutil import now
@@ -12,7 +12,6 @@ MONTHS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "s
 PERIODS = {"mois": "Ce mois-ci", "precedent": "Mois dernier", "annee": "12 derniers mois"}
 
 
-PLATFORMS = ("getaround", "turo")  # locations via une plateforme : frais et retenues = coûts
 
 def _month_start(d: date, offset: int = 0) -> datetime:
     index = d.year * 12 + d.month - 1 + offset
@@ -48,7 +47,7 @@ def _extras_by_kind(bookings) -> dict[str, float]:
 
 def _platform_costs(b: Booking) -> float:
     """Charges propres à une location Getaround : frais de service HT + retenues."""
-    return (b.platform_fee_ht or 0) + (b.deductions or 0) if b.source in PLATFORMS else 0.0
+    return (b.platform_fee_ht or 0) + (b.deductions or 0) if b.is_platform else 0.0
 
 
 def share(value: float, total: float) -> float | None:
@@ -69,8 +68,11 @@ def compute(db: Session, org_id: int, period: str = "mois") -> dict:
     start, end = period_bounds(period)
     t = now()
     elapsed_end = min(end, t)  # on ne mesure l'occupation et les coûts fixes que sur le temps écoulé
-    vehicles = db.query(Vehicle).filter_by(org_id=org_id, active=True).all()
-    bookings = db.query(Booking).filter(Booking.org_id == org_id, Booking.status != "cancelled").all()
+    # Chargement groupé des relations : évite une requête par location et par véhicule (N+1).
+    vehicles = db.query(Vehicle).options(selectinload(Vehicle.costs)).filter_by(org_id=org_id, active=True).all()
+    bookings = (db.query(Booking).options(selectinload(Booking.charges), selectinload(Booking.vehicle),
+                                          selectinload(Booking.customer))
+                .filter(Booking.org_id == org_id, Booking.status != "cancelled").all())
     in_period = [b for b in bookings if start <= b.starts_at < end]
 
     revenue = {"getaround": 0.0, "turo": 0.0, "direct": 0.0}
@@ -119,11 +121,13 @@ def compute(db: Session, org_id: int, period: str = "mois") -> dict:
 
     # Série mensuelle sur 12 mois (pour les graphiques)
     months = []
+    year_start = _month_start(t.date(), -11)
+    year_expenses = db.query(Expense.spent_on, Expense.amount).filter(
+        Expense.org_id == org_id, Expense.spent_on >= year_start.date()).all()
     for i in range(-11, 1):
         m_start, m_end = _month_start(t.date(), i), _month_start(t.date(), i + 1)
         m_book = [b for b in bookings if m_start <= b.starts_at < m_end]
-        m_exp = sum(e.amount for e in db.query(Expense).filter(
-            Expense.org_id == org_id, Expense.spent_on >= m_start.date(), Expense.spent_on < m_end.date()))
+        m_exp = sum(amount for spent_on, amount in year_expenses if m_start.date() <= spent_on < m_end.date())
         g = sum(b.revenue_ht for b in m_book if b.source == "getaround")
         tu = sum(b.revenue_ht for b in m_book if b.source == "turo")
         d = sum(b.revenue_ht for b in m_book if b.source == "direct")
@@ -149,8 +153,8 @@ def compute(db: Session, org_id: int, period: str = "mois") -> dict:
         "extras_ht": sum(b.extras_ht for b in in_period),
         "extras_by_kind": _extras_by_kind(in_period),
         "vat": {"collected": round(sum(b.vat_collected for b in in_period), 2),
-                "deductible_fees": round(sum(b.platform_fee_vat for b in in_period if b.source in PLATFORMS), 2),
-                "payouts": round(sum(b.payout or 0 for b in in_period if b.source in PLATFORMS), 2)},
+                "deductible_fees": round(sum(b.platform_fee_vat for b in in_period if b.is_platform), 2),
+                "payouts": round(sum(b.payout or 0 for b in in_period if b.is_platform), 2)},
         "has_turo": any(b.source == "turo" for b in bookings),
         "todo": todo_counts(db, org_id),
     }

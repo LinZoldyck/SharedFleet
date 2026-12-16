@@ -252,6 +252,17 @@ class Booking(Base):
     def renter_label(self) -> str:
         return self.customer.label if self.customer else self.imported_renter
 
+    PLATFORM_NAMES = {"getaround": "Getaround", "turo": "Turo"}
+
+    @property
+    def is_platform(self) -> bool:
+        """Location passée par une plateforme (Getaround, Turo) : contrat, encaissement et facture chez elle."""
+        return self.source in self.PLATFORM_NAMES
+
+    @property
+    def platform_name(self) -> str:
+        return self.PLATFORM_NAMES.get(self.source, "")
+
     @property
     def reference(self) -> str:
         prefix = {"getaround": "GA", "turo": "TU"}.get(self.source)

@@ -2,10 +2,9 @@
 import json
 from datetime import timedelta
 
-import pytest
 
 from app.models import Booking, Organization
-from app.services import dashboard, getaround_money, settings
+from app.services import dashboard, getaround_money
 from app.timeutil import now
 
 

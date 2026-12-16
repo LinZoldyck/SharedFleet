@@ -50,7 +50,7 @@
     <dl class="kv">
       <dt>Véhicule</dt><dd><a href="/vehicules/{{ b.vehicle.id }}">{{ b.vehicle.label }}</a></dd>
       <dt>Durée</dt><dd>{{ b.days }} jour(s)</dd>
-      {% if b.source in ("getaround", "turo") %}
+      {% if b.is_platform %}
       <dt>Prix de la location</dt><dd class="num">{{ b.price_ttc|eur }} TTC</dd>
       <dt>Chiffre d'affaires</dt><dd class="num"><b>{{ b.price_ht|eur }} HT</b> <small class="muted">+ {{ b.vat_amount|eur }} de TVA collectée ({{ "%g"|format(b.vat_rate) }} %)</small></dd>
       <dt>Frais de service</dt><dd class="num">− {{ (b.platform_fee or 0)|eur }} TTC <small class="muted">soit {{ (b.platform_fee_ht or 0)|eur }} HT + {{ b.platform_fee_vat|eur }} de TVA déductible</small></dd>
@@ -69,12 +69,12 @@
         {% elif calendar_skip %}<span class="badge gray">Non bloqué</span> <small class="muted">{{ calendar_skip }}</small>
         {% elif b.calendar_error %}<span class="badge red">Non bloqué</span> <small class="muted">{{ b.calendar_error }} — nouvel essai toutes les 5 minutes</small>
         {% else %}<span class="badge amber">En attente</span> <small class="muted">bloqué à la prochaine synchronisation (5 minutes au plus)</small>{% endif %}</dd>{% endif %}
-      {% if b.source in ("getaround", "turo") and b.imported_km is not none %}<dt>Km parcourus</dt><dd>{{ b.imported_km }} km</dd>{% endif %}
+      {% if b.is_platform and b.imported_km is not none %}<dt>Km parcourus</dt><dd>{{ b.imported_km }} km</dd>{% endif %}
       {% if b.notes and b.source == "direct" %}<dt>Conditions</dt><dd>{{ b.notes }}</dd>{% endif %}
     </dl>
   </div>
   <div class="card">
-    <h2>{{ "Conducteur" if b.source in ("getaround", "turo") else "Client" }}</h2>
+    <h2>{{ "Conducteur" if b.is_platform else "Client" }}</h2>
     {% set c = b.customer %}
     {% if c %}<dl class="kv">
       <dt>Nom</dt><dd><a href="/clients/{{ c.id }}">{{ c.label }}</a>{% if c.company_name and c.person %} — {{ c.person }}{% endif %}</dd>
@@ -170,7 +170,7 @@
     <div><label for="x_vat">TVA % <span class="opt">(sinon taux du type)</span></label><input type="text" id="x_vat" name="vat" inputmode="decimal"></div>
     <button class="btn primary">Ajouter</button>
   </form>
-  <small class="muted">{% if b.source in ("getaround", "turo") %}Ajoutés ici : revenus perçus <b>en dehors</b> du virement {{ "Turo" if b.source == "turo" else "Getaround" }}. Ceux qui arrivent dans le virement viennent de l'import ou des factures.{% else %}Les kilomètres et le carburant sont déjà calculés à la restitution : n'ajoutez ici que ce qui n'y figure pas. Chaque ligne apparaît sur la facture.{% endif %}</small>
+  <small class="muted">{% if b.is_platform %}Ajoutés ici : revenus perçus <b>en dehors</b> du virement {{ b.platform_name }}. Ceux qui arrivent dans le virement viennent de l'import ou des factures.{% else %}Les kilomètres et le carburant sont déjà calculés à la restitution : n'ajoutez ici que ce qui n'y figure pas. Chaque ligne apparaît sur la facture.{% endif %}</small>
   {% endif %}
 </div>
 

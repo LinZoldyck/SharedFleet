@@ -8,12 +8,11 @@ import pytest
 from sqlalchemy import text
 
 from app.db import add_missing_columns, engine
-from app.models import Booking, Customer, EventLog, Invoice, Organization, Vehicle
+from app.models import Booking, Customer, EventLog, Invoice, Organization
 from app.services import bookings as svc
 from app.services import dashboard, getaround, scheduler, settings
 from app.timeutil import now
 
-from .conftest import new_client
 
 
 @pytest.fixture
