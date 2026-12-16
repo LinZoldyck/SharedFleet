@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% from "_macros.html" import field %}
+{% extends "base.html" %}{% from "_macros.html" import field, icon %}
 {% block title %}Coûts · SharedFleet{% endblock %}
 {% block content %}
 <div class="head"><div><h1>Coûts</h1><div class="sub">Dépenses variables. Les coûts fixes mensuels se règlent sur chaque véhicule.</div></div></div>
@@ -18,7 +18,7 @@
 {% if expenses %}
 <table><thead><tr><th>Date</th><th>Catégorie</th><th>Véhicule</th><th>Libellé</th><th class="r">Montant HT</th><th></th></tr></thead>
 <tbody>{% for e in expenses %}<tr><td>{{ e.spent_on|date }}</td><td>{{ e.category }}</td><td>{{ e.vehicle.name if e.vehicle else "Flotte" }}</td><td>{{ e.label }}</td><td class="r num">{{ e.amount|eur }}</td>
-  <td class="r">{% if user.role != "viewer" %}<form method="post" action="/couts/{{ e.id }}/supprimer" data-confirm="Supprimer ce coût ?"><button class="btn small danger">Supprimer</button></form>{% endif %}</td></tr>{% endfor %}</tbody></table>
+  <td class="r">{% if user.role != "viewer" %}<form method="post" action="/couts/{{ e.id }}/supprimer" data-confirm="Supprimer ce coût ?"><button class="btn icon ghost danger" title="Supprimer" aria-label="Supprimer">{{ icon("trash") }}</button></form>{% endif %}</td></tr>{% endfor %}</tbody></table>
 {% else %}<div class="empty"><b>Aucun coût saisi</b>Ajoutez vos dépenses pour suivre la rentabilité réelle de chaque véhicule.</div>{% endif %}
 </div></div>
 {% endblock %}

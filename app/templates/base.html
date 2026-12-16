@@ -1,29 +1,53 @@
 {% from "_macros.html" import icon %}<!doctype html>
 <html lang="fr">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>{% block title %}SharedFleet{% endblock %}</title>
 <link rel="stylesheet" href="{{ asset('app.css') }}">
 {% include "_head_icons.html" %}
 </head>
 <body>
 {% set path = request.url.path %}
+{% set nav_counts = {"/messages": todo.messages if todo else 0, "/contraventions": todo.fines if todo else 0} %}
+{# Menu : (groupe, [(lien, libellé, icône)]). Les 4 premiers liens forment la barre d'onglets mobile. #}
+{% set menu = [
+  ("Activité", [("/", "Pilotage", "home"), ("/locations", "Locations", "calendar"), ("/messages", "Messages", "chat")]),
+  ("Flotte", [("/vehicules", "Véhicules", "truck"), ("/entretien", "Entretien", "wrench"), ("/contraventions", "Contraventions", "alert")]),
+  ("Gestion", [("/clients", "Clients", "users"), ("/factures", "Factures", "file"), ("/couts", "Coûts", "coins")]),
+] %}
+{% macro navlink(href, label, ic, cls="nav") -%}
+{%- set on = path == href if href == "/" else path.startswith(href) -%}
+<a class="{{ cls }} {{ 'on' if on }}" href="{{ href }}"{% if on %} aria-current="page"{% endif %}>{{ icon(ic) }}<span>{{ label }}</span>{% if nav_counts.get(href) %}<em class="count">{{ nav_counts[href] }}</em>{% endif %}</a>
+{%- endmacro %}
 <div class="shell">
-  <nav class="side">
-    <a class="brand" href="/"><img src="/static/brand/logo-mark.svg?v=2" alt="" width="30" height="30"><span>SharedFleet</span></a>
-    {% for href, label, ic in [("/", "Pilotage", "home"), ("/locations", "Locations", "calendar"), ("/vehicules", "Véhicules", "truck"),
-                               ("/clients", "Clients", "users"), ("/messages", "Messages", "chat"), ("/contraventions", "Contraventions", "alert"),
-                               ("/factures", "Factures", "file"), ("/couts", "Coûts", "coins")] %}
-    <a class="nav {{ 'on' if (path == href if href == '/' else path.startswith(href)) }}" href="{{ href }}">{{ icon(ic) }}{{ label }}</a>
+  <nav class="side" aria-label="Menu principal">
+    <a class="brand" href="/"><img src="/static/brand/logo-mark.svg?v=2" alt="" width="28" height="28"><span>SharedFleet</span></a>
+    {% for group, links in menu %}
+    <div class="group">{{ group }}</div>
+    {% for href, label, ic in links %}{{ navlink(href, label, ic) }}{% endfor %}
     {% endfor %}
-    {% if user and user.role == "admin" %}<a class="nav {{ 'on' if path.startswith('/reglages') }}" href="/reglages">{{ icon("cog") }}Réglages</a>{% endif %}
     {% if user %}
     <div class="foot">
-      <div class="who"><b style="color:#fff">{{ user.name }}</b><br>{{ ROLES[user.role] }} · {{ user.org.name }}</div>
-      <form method="post" action="/deconnexion"><button>Se déconnecter</button></form>
+      {% if user.role == "admin" %}{{ navlink("/reglages", "Réglages", "cog") }}{% endif %}
+      <div class="who"><span class="avatar">{{ user.name[:1]|upper }}</span><div><b>{{ user.name }}</b><small>{{ ROLES[user.role] }} · {{ user.org.name }}</small></div></div>
+      <form method="post" action="/deconnexion"><button class="linkish">Se déconnecter</button></form>
     </div>
     {% endif %}
   </nav>
+
+  {# Mobile : barre d'onglets en bas + feuille « Plus » #}
+  <nav class="tabbar" aria-label="Menu principal">
+    {% for href, label, ic in [menu[0][1][0], menu[0][1][1], menu[1][1][0], menu[0][1][2]] %}{{ navlink(href, label, ic, "tab") }}{% endfor %}
+    <details class="more">
+      <summary class="tab">{{ icon("menu") }}<span>Plus</span>{% if nav_counts["/contraventions"] %}<em class="count">{{ nav_counts["/contraventions"] }}</em>{% endif %}</summary>
+      <div class="sheet">
+        {% for group, links in menu %}{% for href, label, ic in links %}{% if href not in ("/", "/locations", "/vehicules", "/messages") %}{{ navlink(href, label, ic) }}{% endif %}{% endfor %}{% endfor %}
+        {% if user and user.role == "admin" %}{{ navlink("/reglages", "Réglages", "cog") }}{% endif %}
+        {% if user %}<form method="post" action="/deconnexion"><button class="nav linkish">{{ icon("logout") }}<span>Se déconnecter ({{ user.name }})</span></button></form>{% endif %}
+      </div>
+    </details>
+  </nav>
+
   <main class="main">
     {% for kind, text in flashes %}<div class="flash {{ kind }}" role="status">{{ text }}</div>{% endfor %}
     {% block content %}{% endblock %}

@@ -2,8 +2,11 @@
 {% block title %}Réglages · SharedFleet{% endblock %}
 {% block content %}
 <div class="head"><div><h1>Réglages</h1><div class="sub">{{ org.name }}</div></div></div>
+<div class="tabs pane-tabs" data-panes hidden>
+  <button type="button" data-for="societe">Société</button><button type="button" data-for="plateformes">Plateformes</button><button type="button" data-for="communication">Communication</button><button type="button" data-for="outils">Outils</button><button type="button" data-for="equipe">Équipe</button>
+</div>
 
-<div class="card" id="societe">
+<div class="card" id="societe" data-pane="societe">
   <h2>Société — en-tête des contrats et factures</h2>
   <form method="post" action="/reglages-logo" enctype="multipart/form-data" class="inline" style="margin-bottom:16px;align-items:center">
     {% if s.logo_path %}<img src="/media/{{ s.logo_path }}" alt="Logo" style="max-height:56px;max-width:160px;flex:none">{% endif %}
@@ -24,7 +27,7 @@
   </form>
 </div>
 
-<div class="card" id="getaround">
+<div class="card" id="getaround" data-pane="plateformes">
   <h2>Getaround</h2>
   <form method="post" action="/reglages/getaround">
     {{ secret_field("getaround_token", "Jeton d'API propriétaire", secret.getaround_token, "Fourni par votre gestionnaire de compte Getaround (owner-api@getaround.com).") }}
@@ -44,12 +47,12 @@
   </form>
 </div>
 
-<form method="post" action="/reglages-getaround-test" class="card" style="margin-top:-8px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+<form method="post" action="/reglages-getaround-test" class="card" data-pane="plateformes" style="margin-top:-8px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
   <span class="muted">Pas de locations Getaround dans l'application ? Le test vérifie le jeton, les voitures et les locations.</span>
   <span><a class="btn" href="/reglages-getaround-explorer">Données brutes</a> <button class="btn">Tester la connexion Getaround</button></span>
 </form>
 
-<div class="card" id="turo">
+<div class="card" id="turo" data-pane="plateformes">
   <h2>Turo</h2>
   <p class="muted">Turo n'a pas d'API : les voyages s'importent depuis l'export CSV (<a href="/locations/import-turo">Locations → Importer des voyages Turo</a>).</p>
   <form method="post" action="/reglages/turo">
@@ -61,7 +64,7 @@
   </form>
 </div>
 
-<div class="card" id="revenus">
+<div class="card" id="revenus" data-pane="plateformes">
   <h2>Revenus complémentaires — taux de TVA par type</h2>
   <p class="help" style="margin-top:-6px">Frais facturés en plus de la location (montants TTC). Le taux est appliqué aux nouvelles lignes ; il reste modifiable ligne par ligne. À valider avec votre comptable.</p>
   <form method="post" action="/reglages/revenus">
@@ -74,7 +77,7 @@
   </form>
 </div>
 
-<div class="card" id="assistant">
+<div class="card" id="assistant" data-pane="communication">
   <h2>Assistant de messagerie (Claude)</h2>
   <form method="post" action="/reglages/assistant">
     {{ secret_field("anthropic_api_key", "Clé d'API Claude (Anthropic)", secret.anthropic_api_key, "Sert aussi à lire les contraventions scannées ou photographiées.") }}
@@ -91,7 +94,7 @@
   </form>
 </div>
 
-<div class="card" id="code">
+<div class="card" id="code" data-pane="communication">
   <h2>Envoi du code d'accès — 30 minutes avant le départ</h2>
   <form method="post" action="/reglages/code">
     <p class="muted">Le code part automatiquement par chaque canal coché, si le client a le numéro ou l'adresse correspondant.</p>
@@ -102,7 +105,7 @@
   </form>
 </div>
 
-<div class="card" id="email">
+<div class="card" id="email" data-pane="communication">
   <h2>E-mail</h2>
   <form method="post" action="/reglages/email">
     <div class="field"><label for="email_provider">Envoi</label>
@@ -164,7 +167,7 @@
     <div><label for="email_to">Tester l'envoi vers</label><input type="email" id="email_to" name="to" value="{{ user.email }}" required></div><button class="btn">Envoyer un e-mail de test</button></form>
 </div>
 
-<div class="card" id="sms">
+<div class="card" id="sms" data-pane="communication">
   <h2>SMS</h2>
   <form method="post" action="/reglages/sms">
     <div class="field"><label for="sms_provider">Fournisseur</label>
@@ -180,7 +183,7 @@
     <div><label for="to">Tester l'envoi vers</label><input type="tel" id="to" name="to" placeholder="06 12 34 56 78" required></div><button class="btn">Envoyer un SMS de test</button></form>
 </div>
 
-<div class="card" id="facturation">
+<div class="card" id="facturation" data-pane="societe">
   <h2>Facturation</h2>
   <form method="post" action="/reglages/facturation">
     <div class="field"><label for="invoice_provider">Outil de facturation</label>
@@ -194,7 +197,7 @@
   </form>
 </div>
 
-<div class="card" id="extension">
+<div class="card" id="extension" data-pane="outils">
   <h2>Extension Chrome — désignation du conducteur</h2>
   <p>L'extension (dossier <span class="mono">extension/</span> du projet) remplit les formulaires de l'ANTAI à partir des contraventions rapprochées. Elle se connecte avec l'adresse de cette application et un jeton personnel.</p>
   <p>Dossier de dépôt des avis : <span class="mono">{{ fines_inbox }}</span></p>
@@ -203,7 +206,7 @@
     <button class="btn">{{ "Régénérer mon jeton" if user.api_token_hash else "Générer mon jeton" }}</button></form>
 </div>
 
-<div class="card flush" id="utilisateurs">
+<div class="card flush" id="utilisateurs" data-pane="equipe">
   <div style="padding:18px 18px 8px"><h2 style="margin:0">Utilisateurs et rôles</h2>
     <small class="muted">Administrateur : tout, y compris ces réglages · Gestionnaire : locations, messages, contraventions, factures · Lecture seule : consultation.</small></div>
   <div class="scroll"><table><thead><tr><th>Nom</th><th>E-mail</th><th>Rôle</th><th>Actif</th><th>Nouveau mot de passe</th><th></th></tr></thead><tbody>

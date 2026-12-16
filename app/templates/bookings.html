@@ -1,14 +1,20 @@
-{% extends "base.html" %}{% from "_macros.html" import badge, source %}
+{% extends "base.html" %}{% from "_macros.html" import badge, source, icon %}
 {% block title %}Locations · SharedFleet{% endblock %}
 {% block content %}
 <div class="head">
   <div><h1>Locations</h1><div class="sub">Getaround, Turo et locations directes, au même endroit</div></div>
   <div class="actions">
-    <form method="post" action="/getaround/synchroniser"><button class="btn">Synchroniser Getaround</button></form>
-    {% if user.role != "viewer" %}<a class="btn" href="/locations/import-getaround">Importer des locations Getaround</a>
-    <a class="btn" href="/locations/import-turo">Importer des voyages Turo</a>
-    <a class="btn" href="/locations/import-directes">Importer des locations directes passées</a>{% endif %}
-    <a class="btn primary" href="/locations/nouvelle">+ Nouvelle location directe</a>
+    <details class="menu">
+      <summary class="btn">{{ icon("refresh") }}Synchro et imports{{ icon("chevron") }}</summary>
+      <div class="menu-list">
+        <form method="post" action="/getaround/synchroniser"><button>{{ icon("refresh") }}<span>Synchroniser Getaround<small class="muted">Automatique toutes les 5 minutes</small></span></button></form>
+        {% if user.role != "viewer" %}<hr>
+        <a href="/locations/import-turo">{{ icon("download") }}<span>Importer des voyages Turo<small class="muted">Export CSV des revenus</small></span></a>
+        <a href="/locations/import-getaround">{{ icon("download") }}<span>Import manuel Getaround<small class="muted">JSON, mises à jour ponctuelles</small></span></a>
+        <a href="/locations/import-directes">{{ icon("download") }}<span>Locations directes passées<small class="muted">Reprise d'historique</small></span></a>{% endif %}
+      </div>
+    </details>
+    {% if user.role != "viewer" %}<a class="btn primary" href="/locations/nouvelle">{{ icon("plus") }}Nouvelle location</a>{% endif %}
   </div>
 </div>
 

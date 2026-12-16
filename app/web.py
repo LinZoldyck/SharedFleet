@@ -69,8 +69,17 @@ def flash(request: Request, text: str, kind: str = "ok") -> None:
     request.session["flash"] = [*request.session.get("flash", []), [kind, text]][-5:]
 
 
+def _todo(user) -> dict:
+    from .db import SessionLocal
+    from .services.dashboard import todo_counts
+    with SessionLocal() as db:
+        return todo_counts(db, user.org_id)
+
+
 def render(request: Request, name: str, status_code: int = 200, **ctx):
-    ctx["user"] = getattr(request.state, "user", None)
+    ctx["user"] = user = getattr(request.state, "user", None)
+    if user and "todo" not in ctx:
+        ctx["todo"] = _todo(user)  # pastilles du menu
     ctx["flashes"] = request.session.pop("flash", [])
     return templates.TemplateResponse(request, name, ctx, status_code=status_code)
 

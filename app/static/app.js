@@ -166,3 +166,23 @@ document.querySelectorAll("form[data-guided]").forEach((form) => {
   });
 });
 updatePhotoCount();
+
+// Onglets de page (réglages) : sans JS, tout reste visible.
+document.querySelectorAll("[data-panes]").forEach((bar) => {
+  const panes = [...document.querySelectorAll("[data-pane]")];
+  const buttons = [...bar.querySelectorAll("[data-for]")];
+  const show = (name) => {
+    buttons.forEach((b) => b.classList.toggle("on", b.dataset.for === name));
+    panes.forEach((p) => { p.hidden = p.dataset.pane !== name; });
+  };
+  const fromHash = () => {
+    const target = location.hash && document.getElementById(decodeURIComponent(location.hash.slice(1)));
+    const pane = target && target.closest("[data-pane]");
+    return pane ? pane.dataset.pane : null;
+  };
+  buttons.forEach((b) => b.addEventListener("click", () => { show(b.dataset.for); history.replaceState(null, "", "#" + b.dataset.for); }));
+  const initial = fromHash() || (buttons.some((b) => b.dataset.for === location.hash.slice(1)) ? location.hash.slice(1) : buttons[0].dataset.for);
+  bar.hidden = false;
+  show(initial);
+  window.addEventListener("hashchange", () => { const p = fromHash(); if (p) show(p); });
+});

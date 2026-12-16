@@ -153,9 +153,9 @@ def test_access_is_limited_to_admin_and_manager(client, fleet, db):
     manager, viewer = new_client(), new_client()
     manager.post("/connexion", data={"email": "gil@test.fr", "password": "motdepasse-solide"})
     viewer.post("/connexion", data={"email": "vic@test.fr", "password": "motdepasse-solide"})
-    assert manager.get(URL).status_code == 200 and "Importer des locations Getaround" in manager.get("/locations").text
+    assert manager.get(URL).status_code == 200 and "Import manuel Getaround" in manager.get("/locations").text
     assert viewer.get(URL).status_code == 403 and post(viewer, [row()]).status_code == 403
-    assert "Importer des locations Getaround" not in viewer.get("/locations").text
+    assert "Import manuel Getaround" not in viewer.get("/locations").text
     assert new_client().get(URL).status_code == 303
     assert db.query(Booking).count() == 0
 

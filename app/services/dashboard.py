@@ -56,6 +56,15 @@ def share(value: float, total: float) -> float | None:
     return 100 * value / total if total > 0 else None
 
 
+def todo_counts(db: Session, org_id: int) -> dict:
+    """Ce qui attend une action : messages de locataires et contraventions (pastilles du menu, bandeau du pilotage)."""
+    return {
+        "fines": db.query(Fine).filter(Fine.org_id == org_id, Fine.status.in_(("to_review", "matched", "unmatched"))).count(),
+        "messages": db.query(Message).filter(Message.org_id == org_id, Message.direction == "in",
+                                             Message.status.in_(("new", "draft", "escalated"))).count(),
+    }
+
+
 def compute(db: Session, org_id: int, period: str = "mois") -> dict:
     start, end = period_bounds(period)
     t = now()
@@ -143,11 +152,7 @@ def compute(db: Session, org_id: int, period: str = "mois") -> dict:
                 "deductible_fees": round(sum(b.platform_fee_vat for b in in_period if b.source in PLATFORMS), 2),
                 "payouts": round(sum(b.payout or 0 for b in in_period if b.source in PLATFORMS), 2)},
         "has_turo": any(b.source == "turo" for b in bookings),
-        "todo": {
-            "fines": db.query(Fine).filter(Fine.org_id == org_id, Fine.status.in_(("to_review", "matched", "unmatched"))).count(),
-            "messages": db.query(Message).filter(Message.org_id == org_id, Message.direction == "in",
-                                                 Message.status.in_(("new", "draft", "escalated"))).count(),
-        },
+        "todo": todo_counts(db, org_id),
     }
 
 
