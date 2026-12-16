@@ -1,0 +1,13 @@
+{# Affichage des échéances d'entretien (vue flotte et fiche véhicule). #}
+{% macro wear(d) -%}
+<div class="wear {{ d.status }}"><div class="meter"><span style="width:{{ d.wear_pct }}%"></span></div></div>
+{%- endmacro %}
+{% macro due_text(d, today) -%}
+{%- if d.status == "unknown" -%}dernière intervention à renseigner
+{%- else -%}
+{%- if d.next_km is not none %}{{ d.next_km|km }}{% if d.km_left is not none %} ({{ "reste " ~ (d.km_left|km) if d.km_left >= 0 else "dépassé de " ~ ((-d.km_left)|km) }}){% endif %}{% endif -%}
+{%- if d.next_km is not none and d.next_on %} · {% endif -%}
+{%- if d.next_on %}{{ d.next_on|date }}{% endif -%}
+{%- if d.eta and d.status != "late" %} · {{ d.eta|until(today) }}{% endif -%}
+{%- endif -%}
+{%- endmacro %}

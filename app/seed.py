@@ -5,9 +5,11 @@ import secrets
 from datetime import timedelta
 
 from .db import SessionLocal, init_db
-from .models import Booking, Customer, Expense, Fine, Message, Organization, User, Vehicle
+from .models import (Booking, Customer, Expense, Fine, Inspection, MaintenanceItem, MaintenanceRecord, Message, Organization,
+                     User, Vehicle)
 from .security import hash_password
 from .services import bookings as svc
+from .services import maintenance
 from .services import settings
 from .timeutil import now
 
@@ -49,7 +51,8 @@ def run() -> None:
         db.flush()
 
         # 12 mois d'historique : ~80 % Getaround, ~20 % direct
-        for v in vehicles:
+        for v, odo in zip(vehicles, (118_400, 64_900, 151_200)):
+            odometer = [(created.date(), odo)]
             cursor = t - timedelta(days=350)
             while cursor < t + timedelta(days=12):
                 cursor += timedelta(hours=rnd.choice([10, 20, 30, 50, 70, 96]))
@@ -69,9 +72,35 @@ def run() -> None:
                     b.access_code = svc.new_access_code(db)
                 else:
                     b.external_id = str(rnd.randint(10**6, 10**7))
+                if b.status == "completed":  # états des lieux avec compteur : base du suivi d'usure
+                    driven = int(rnd.uniform(70, 260) * max(1, b.days))
+                    b.inspections += [Inspection(kind="checkin", mileage=odo, fuel_level=100, created_at=start),
+                                      Inspection(kind="checkout", mileage=odo + driven, fuel_level=80, created_at=end)]
+                    odo += driven
+                    odometer.append((end.date(), odo))
                 db.add(b)
                 db.flush()
                 cursor = end
+            # Plan d'entretien type, carnet de l'année (révision complète à l'achat, puis quelques interventions)
+            maintenance.apply_template(db, v)
+            db.flush()
+            plan = {i.label: i for i in db.query(MaintenanceItem).filter_by(vehicle_id=v.id)}
+            for item in plan.values():
+                item.base_on, item.base_km = created.date(), odometer[0][1]
+            plan["Kit de distribution"].base_km = odometer[0][1] - {0: 30_000, 1: 60_000, 2: 140_000}[vehicles.index(v)]
+
+            def km_on(day):
+                return max(km for d, km in odometer if d <= day)
+            for days_ago, labels, garage, cost in {
+                    0: [(300, ["Vidange + filtre à huile", "Filtre d'habitacle"], "Renault Lyon Gerland", 189.0),
+                        (335, ["Contrôle technique / pollution"], "Autosur Lyon 7", 78.0)],
+                    1: [(95, ["Vidange + filtre à huile", "Filtre d'habitacle", "Filtre à air"], "Garage du Parc", 236.5),
+                        (200, ["Pneus"], "Euromaster Vénissieux", 512.0)],
+                    2: [(240, ["Plaquettes de frein avant"], "Peugeot Lyon Sud", 164.0),
+                        (120, ["Vidange + filtre à huile", "Filtre à gazole"], "Peugeot Lyon Sud", 248.0)]}[vehicles.index(v)]:
+                day = (t - timedelta(days=days_ago)).date()
+                db.add(MaintenanceRecord(org_id=org.id, vehicle_id=v.id, done_on=day, mileage=km_on(day), garage=garage,
+                                         cost_ht=cost, items=[plan[x] for x in labels]))
             for m in range(12):
                 day = (t - timedelta(days=30 * m + rnd.randint(1, 25))).date()
                 db.add(Expense(org_id=org.id, vehicle_id=v.id, spent_on=day, category=rnd.choice(["Entretien", "Carburant", "Nettoyage", "Pneus"]),

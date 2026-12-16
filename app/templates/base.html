@@ -8,7 +8,8 @@
 </head>
 <body>
 {% set path = request.url.path %}
-{% set nav_counts = {"/messages": todo.messages if todo else 0, "/contraventions": todo.fines if todo else 0} %}
+{% set nav_counts = {"/messages": todo.messages if todo else 0, "/contraventions": todo.fines if todo else 0,
+                     "/entretien": todo.maintenance if todo else 0} %}
 {# Menu : (groupe, [(lien, libellé, icône)]). Les 4 premiers liens forment la barre d'onglets mobile. #}
 {% set menu = [
   ("Activité", [("/", "Pilotage", "home"), ("/locations", "Locations", "calendar"), ("/messages", "Messages", "chat")]),
@@ -39,7 +40,7 @@
   <nav class="tabbar" aria-label="Menu principal">
     {% for href, label, ic in [menu[0][1][0], menu[0][1][1], menu[1][1][0], menu[0][1][2]] %}{{ navlink(href, label, ic, "tab") }}{% endfor %}
     <details class="more">
-      <summary class="tab">{{ icon("menu") }}<span>Plus</span>{% if nav_counts["/contraventions"] %}<em class="count">{{ nav_counts["/contraventions"] }}</em>{% endif %}</summary>
+      <summary class="tab">{{ icon("menu") }}<span>Plus</span>{% set more = nav_counts["/contraventions"] + nav_counts["/entretien"] %}{% if more %}<em class="count">{{ more }}</em>{% endif %}</summary>
       <div class="sheet">
         {% for group, links in menu %}{% for href, label, ic in links %}{% if href not in ("/", "/locations", "/vehicules", "/messages") %}{{ navlink(href, label, ic) }}{% endif %}{% endfor %}{% endfor %}
         {% if user and user.role == "admin" %}{{ navlink("/reglages", "Réglages", "cog") }}{% endif %}

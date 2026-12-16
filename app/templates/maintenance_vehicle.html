@@ -1,0 +1,131 @@
+{% extends "base.html" %}{% from "_macros.html" import icon %}{% from "_maintenance.html" import wear, due_text %}
+{% block title %}Entretien · {{ v.name }} · SharedFleet{% endblock %}
+{% macro interval(i) -%}
+{{ [(i.interval_km|km) if i.interval_km else "", (i.interval_months ~ " mois") if i.interval_months else ""]|select|join(" · ") }}
+{%- endmacro %}
+{% macro item_fields(i, prefix) -%}
+<div class="grid g2 tight">
+  <div class="field"><label for="{{ prefix }}label">Point d'entretien</label><input type="text" id="{{ prefix }}label" name="label" value="{{ i.label if i else '' }}" placeholder="Ex. : Batterie" required maxlength="100"></div>
+  <div class="grid g2 tight">
+    <div class="field"><label for="{{ prefix }}km">Tous les (km)</label><input type="text" inputmode="numeric" id="{{ prefix }}km" name="interval_km" value="{{ i.interval_km if i and i.interval_km else '' }}" placeholder="20000"></div>
+    <div class="field"><label for="{{ prefix }}months">ou tous les (mois)</label><input type="text" inputmode="numeric" id="{{ prefix }}months" name="interval_months" value="{{ i.interval_months if i and i.interval_months else '' }}" placeholder="12"></div>
+  </div>
+</div>
+<div class="grid g2 tight">
+  <div class="field"><label for="{{ prefix }}base_km">Dernière fois à (km) <span class="opt">(facultatif)</span></label><input type="text" inputmode="numeric" id="{{ prefix }}base_km" name="base_km" value="{{ i.base_km if i and i.base_km is not none else '' }}"></div>
+  <div class="field"><label for="{{ prefix }}base_on">Le <span class="opt">(facultatif)</span></label><input type="date" id="{{ prefix }}base_on" name="base_on" value="{{ i.base_on.isoformat() if i and i.base_on else '' }}" max="{{ today.isoformat() }}"></div>
+</div>
+<div class="help" style="margin:-6px 0 12px">Point de départ du calcul, si l'intervention n'est pas dans le carnet. Une intervention plus récente du carnet le remplace.</div>
+{%- endmacro %}
+{% block content %}
+{% set editor = user.role != "viewer" %}
+<div class="head">
+  <div><a class="back" href="/entretien">{{ icon("chevron") }}Entretien</a><h1>{{ v.name }}</h1><div class="sub"><span class="mono">{{ v.plate }}</span>{% if v.brand or v.model %} · {{ v.brand }} {{ v.model }}{% endif %}</div></div>
+  {% if editor %}<div class="actions">
+    <details class="menu">
+      <summary class="btn">{{ icon("gauge") }}Relevé km</summary>
+      <div class="menu-list pad">
+        <form method="post" action="/entretien/{{ v.id }}/releve">
+          <div class="field"><label for="odo_km">Kilométrage au compteur</label><input type="text" inputmode="numeric" id="odo_km" name="mileage" required placeholder="{{ row.reading.km if row.reading else '' }}"></div>
+          <div class="field"><label for="odo_day">Date du relevé</label><input type="date" id="odo_day" name="read_on" value="{{ today.isoformat() }}" max="{{ today.isoformat() }}"></div>
+          <button class="btn primary">Enregistrer le relevé</button>
+        </form>
+      </div>
+    </details>
+    <a class="btn primary" href="#saisie">{{ icon("plus") }}Intervention</a>
+  </div>{% endif %}
+</div>
+
+<div class="grid g4">
+  <div class="card kpi"><div class="label">Compteur</div><div class="value">{{ row.reading.km|km if row.reading else "—" }}</div>
+    <div class="hint">{% if row.reading %}{{ row.reading.source }} · {{ row.reading.day|date }}{% else %}aucun relevé : saisissez-en un{% endif %}</div></div>
+  <div class="card kpi"><div class="label">Rythme d'utilisation</div><div class="value">{{ row.km_month|km if row.km_month else "—" }}</div><div class="hint">par mois, sur les derniers relevés</div></div>
+  <div class="card kpi"><div class="label">Kilomètres sur 12 mois</div><div class="value">{{ row.km_year|km }}</div><div class="hint">{{ row.readings|length }} relevé(s) au total</div></div>
+  <div class="card kpi"><div class="label">Coût d'entretien</div><div class="value">{{ row.cost_year|eur(0) }}</div>
+    <div class="hint">sur 12 mois{% if row.cost_per_km %} · {{ row.cost_per_km|eur(3) }} HT / km{% endif %}</div></div>
+</div>
+
+<div class="card flush" id="plan">
+  <div class="card-head"><h2>Plan d'entretien et usure</h2>
+    {% if editor and row.dues %}<form method="post" action="/entretien/{{ v.id }}/plan-type"><button class="btn small ghost">Compléter avec le plan type</button></form>{% endif %}</div>
+  {% if row.dues %}
+  <ul class="plan-list">{% for d in row.dues %}{% set i = d.item %}
+    <li>
+      <div class="plan-main">
+        <div class="plan-title"><b>{{ i.label }}</b>
+          <span class="badge {{ {'late': 'red', 'soon': 'amber', 'ok': 'green'}.get(d.status, 'gray') }}">{{ d.label }}</span></div>
+        <small class="muted">Tous les {{ interval(i) }}{% if d.last_on or d.last_km is not none %} · dernière fois {{ d.last_on|date if d.last_on else "" }}{% if d.last_km is not none %} à {{ d.last_km|km }}{% endif %}{% endif %}</small>
+        <small>Prochaine échéance : {{ due_text(d, today) }}</small>
+        {% if d.status != "unknown" %}{{ wear(d) }}{% endif %}
+      </div>
+      {% if editor %}<details class="menu">
+        <summary class="btn icon ghost" title="Modifier" aria-label="Modifier {{ i.label }}">{{ icon("menu") }}</summary>
+        <div class="menu-list pad wide">
+          <form method="post" action="/entretien/points/{{ i.id }}">{{ item_fields(i, "i" ~ i.id ~ "_") }}<button class="btn primary">Enregistrer</button></form>
+          <hr>
+          <form method="post" action="/entretien/points/{{ i.id }}/supprimer" data-confirm="Retirer « {{ i.label }} » du plan ? Le carnet n'est pas modifié."><button class="btn ghost danger">{{ icon("trash") }}Retirer du plan</button></form>
+        </div>
+      </details>{% endif %}
+    </li>{% endfor %}
+  </ul>
+  {% else %}
+  <div class="empty"><b>Pas encore de plan d'entretien</b>Partez du plan type d'un utilitaire (vidange, freins, pneus, distribution, contrôle technique…), puis ajustez-le d'après le carnet du constructeur.
+    {% if editor %}<br><br><form method="post" action="/entretien/{{ v.id }}/plan-type"><button class="btn primary">Appliquer le plan type utilitaire</button></form>{% endif %}</div>
+  {% endif %}
+  {% if editor %}<details class="addline">
+    <summary>{{ icon("plus") }}Ajouter un point au plan</summary>
+    <form method="post" action="/entretien/{{ v.id }}/points">{{ item_fields(none, "new_") }}<button class="btn primary">Ajouter au plan</button></form>
+  </details>{% endif %}
+</div>
+
+{% if editor %}
+<div class="card" id="saisie">
+  <h2>Saisir une intervention</h2>
+  <form method="post" action="/entretien/{{ v.id }}/interventions">
+    <div class="grid g3 tight">
+      <div class="field"><label for="r_day">Date</label><input type="date" id="r_day" name="done_on" value="{{ today.isoformat() }}" max="{{ today.isoformat() }}" required></div>
+      <div class="field"><label for="r_km">Kilométrage <span class="opt">(facultatif)</span></label><input type="text" inputmode="numeric" id="r_km" name="mileage" placeholder="{{ row.reading.km if row.reading else '' }}"></div>
+      <div class="field"><label for="r_garage">Garage <span class="opt">(facultatif)</span></label><input type="text" id="r_garage" name="garage" maxlength="120" placeholder="Ex. : Garage du Parc"></div>
+    </div>
+    {% if row.dues %}<label>Points du plan réalisés</label>
+    <div class="chips">{% for d in row.dues %}<label class="chip"><input type="checkbox" name="items" value="{{ d.item.id }}"><span>{{ d.item.label }}</span></label>{% endfor %}</div>{% endif %}
+    <div class="field"><label for="r_title">Autre intervention <span class="opt">(hors plan : réparation, pare-brise…)</span></label><input type="text" id="r_title" name="title" maxlength="200"></div>
+    <div class="grid g3 tight">
+      <div class="field"><label for="r_cost">Montant HT (€) <span class="opt">(facultatif)</span></label><input type="text" inputmode="decimal" id="r_cost" name="cost_ht"></div>
+      <div class="field"><label for="r_cat">Catégorie du coût</label><select id="r_cat" name="category">{% for c in categories %}<option {{ 'selected' if c == 'Entretien' }}>{{ c }}</option>{% endfor %}</select></div>
+      <label class="check field" style="align-self:end"><input type="checkbox" name="to_costs" checked> Ajouter aussi aux coûts (pilotage)</label>
+    </div>
+    <div class="field"><label for="r_notes">Notes <span class="opt">(facultatif)</span></label><textarea id="r_notes" name="notes" style="min-height:60px" placeholder="Pièces, référence de facture, remarques du garage…"></textarea></div>
+    <button class="btn primary">Ajouter au carnet</button>
+  </form>
+</div>
+{% endif %}
+
+<div class="card flush" id="carnet">
+  <div class="card-head"><h2>Carnet d'entretien</h2><span class="muted">{{ records|length }} intervention(s)</span></div>
+  {% if records %}
+  <div class="scroll"><table>
+    <thead><tr><th>Date</th><th>Intervention</th><th class="r">Km</th><th>Garage</th><th class="r">Montant HT</th>{% if editor %}<th></th>{% endif %}</tr></thead>
+    <tbody>{% for r in records %}
+      <tr><td>{{ r.done_on|date }}</td>
+        <td><b>{{ r.summary }}</b>{% if r.notes %}<br><small class="muted">{{ r.notes }}</small>{% endif %}</td>
+        <td class="r num">{{ r.mileage|km if r.mileage is not none else "—" }}</td>
+        <td>{{ r.garage or "—" }}</td>
+        <td class="r num">{{ r.cost_ht|eur if r.cost_ht else "—" }}{% if r.expense_id %}<br><small class="muted">dans les coûts</small>{% endif %}</td>
+        {% if editor %}<td class="r"><form method="post" action="/entretien/interventions/{{ r.id }}/supprimer" data-confirm="Supprimer cette intervention du carnet{{ ' et son coût' if r.expense_id }} ?">
+          <button class="btn icon ghost danger" title="Supprimer" aria-label="Supprimer">{{ icon("trash") }}</button></form></td>{% endif %}</tr>{% endfor %}
+    </tbody></table></div>
+  {% else %}
+  <div class="empty"><b>Carnet vide</b>Chaque intervention saisie remet à zéro l'usure des points cochés.</div>
+  {% endif %}
+</div>
+
+{% if row.readings %}
+<details class="card fold">
+  <summary><b>Relevés de compteur</b> <span class="muted">· les {{ [row.readings|length, 12]|min }} derniers</span></summary>
+  <div class="scroll"><table><thead><tr><th>Date</th><th class="r">Kilométrage</th><th>Source</th></tr></thead><tbody>
+    {% for r in row.readings|reverse %}{% if loop.index <= 12 %}<tr><td>{{ r.day|date }}</td><td class="r num">{{ r.km|km }}</td><td>{{ r.source }}</td></tr>{% endif %}{% endfor %}
+  </tbody></table></div>
+</details>
+{% endif %}
+{% endblock %}

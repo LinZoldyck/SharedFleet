@@ -186,3 +186,12 @@ document.querySelectorAll("[data-panes]").forEach((bar) => {
   show(initial);
   window.addEventListener("hashchange", () => { const p = fromHash(); if (p) show(p); });
 });
+
+// Menus déroulants (<details class="menu">, feuille « Plus ») : un seul ouvert, fermé par un clic ailleurs ou Échap.
+const openMenus = () => document.querySelectorAll("details.menu[open], details.more[open]");
+document.addEventListener("click", (e) => {
+  openMenus().forEach((d) => { if (!d.contains(e.target)) d.open = false; });
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") openMenus().forEach((d) => { d.open = false; d.querySelector("summary").focus(); });
+});

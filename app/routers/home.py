@@ -25,7 +25,7 @@ def home(request: Request, p: str = "mois", user: User = Depends(current_user), 
     high = max([m["margin"] for m in data["months"]] + [1])
     step = dashboard.nice_scale(max(high, -low))[1]
     margin_ticks = [step * i for i in range(-math.ceil(-low / step), math.ceil(high / step) + 1)]
-    return render(request, "dashboard.html", d=data, periods=dashboard.PERIODS,
+    return render(request, "dashboard.html", d=data, todo=data["todo"], periods=dashboard.PERIODS,
                   rev_ticks=dashboard.nice_scale(top), margin_ticks=margin_ticks)
 
 

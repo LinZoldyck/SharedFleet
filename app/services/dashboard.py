@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from ..models import Booking, Expense, Fine, Message, Vehicle
 from ..timeutil import now
-from . import fixed_costs
+from . import fixed_costs, maintenance
 
 MONTHS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."]
 PERIODS = {"mois": "Ce mois-ci", "precedent": "Mois dernier", "annee": "12 derniers mois"}
@@ -56,11 +56,12 @@ def share(value: float, total: float) -> float | None:
 
 
 def todo_counts(db: Session, org_id: int) -> dict:
-    """Ce qui attend une action : messages de locataires et contraventions (pastilles du menu, bandeau du pilotage)."""
+    """Ce qui attend une action : messages de locataires, contraventions et entretien (pastilles du menu, bandeau du pilotage)."""
     return {
         "fines": db.query(Fine).filter(Fine.org_id == org_id, Fine.status.in_(("to_review", "matched", "unmatched"))).count(),
         "messages": db.query(Message).filter(Message.org_id == org_id, Message.direction == "in",
                                              Message.status.in_(("new", "draft", "escalated"))).count(),
+        "maintenance": maintenance.alert_count(db, org_id),
     }
 
 

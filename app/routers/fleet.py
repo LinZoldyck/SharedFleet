@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 from ..db import get_db
 from ..models import Booking, Customer, Expense, User, Vehicle, VehicleCost
 from ..security import current_user, manager
-from ..services import fixed_costs
+from ..services import fixed_costs, maintenance
 from ..timeutil import now
 from ..web import flash, owned, redirect, render, to_date, to_float, to_int
 
@@ -31,7 +31,8 @@ async def _fill(obj, request: Request, text: tuple, floats: tuple = (), ints: tu
 @router.get("/vehicules")
 def vehicles(request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
     items = db.query(Vehicle).filter_by(org_id=user.org_id).order_by(Vehicle.active.desc(), Vehicle.name).all()
-    return render(request, "vehicles.html", vehicles=items)
+    upkeep = {x["vehicle"].id: x for x in maintenance.fleet(db, user.org_id)}
+    return render(request, "vehicles.html", vehicles=items, upkeep=upkeep)
 
 
 @router.get("/vehicules/nouveau")

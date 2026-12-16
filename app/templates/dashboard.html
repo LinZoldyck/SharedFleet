@@ -18,11 +18,13 @@
   <div class="tabs">{% for key, label in periods.items() %}<a class="{{ 'on' if d.period == key }}" href="/?p={{ key }}">{{ label }}</a>{% endfor %}</div>
 </div>
 
-{% if d.todo.messages or d.todo.fines %}
+{% set todo_links = [] %}
+{% if d.todo.messages %}{% set _ = todo_links.append(("/messages", d.todo.messages ~ " message(s) Getaround")) %}{% endif %}
+{% if d.todo.fines %}{% set _ = todo_links.append(("/contraventions", d.todo.fines ~ " contravention(s)")) %}{% endif %}
+{% if d.todo.maintenance %}{% set _ = todo_links.append(("/entretien", d.todo.maintenance ~ " entretien(s) à prévoir")) %}{% endif %}
+{% if todo_links %}
 <div class="note warn">À traiter :
-  {% if d.todo.messages %}<a href="/messages"><b>{{ d.todo.messages }} message(s) Getaround</b></a>{% endif %}
-  {% if d.todo.messages and d.todo.fines %} · {% endif %}
-  {% if d.todo.fines %}<a href="/contraventions"><b>{{ d.todo.fines }} contravention(s)</b></a>{% endif %}
+  {% for href, text in todo_links %}<a href="{{ href }}"><b>{{ text }}</b></a>{{ " · " if not loop.last }}{% endfor %}
 </div>
 {% endif %}
 

@@ -57,10 +57,10 @@ details.menu > summary::-webkit-details-marker { display: none; }
 details.menu > summary svg { width: 16px; height: 16px; }
 details.menu .menu-list { position: absolute; right: 0; top: calc(100% + 6px); z-index: 15; min-width: 250px; background: #fff; border: 1px solid var(--line);
   border-radius: 12px; box-shadow: 0 12px 32px rgba(15, 23, 42, .14); padding: 6px; display: grid; }
-details.menu .menu-list a, details.menu .menu-list button { display: flex; gap: 10px; align-items: center; padding: 9px 10px; border-radius: 8px; color: var(--ink);
+details.menu .menu-list a:not(.btn), details.menu .menu-list button:not(.btn) { display: flex; gap: 10px; align-items: center; padding: 9px 10px; border-radius: 8px; color: var(--ink);
   font: inherit; font-weight: 500; background: none; border: 0; text-align: left; cursor: pointer; width: 100%; }
-details.menu .menu-list a:hover, details.menu .menu-list button:hover { background: var(--bg); text-decoration: none; }
-details.menu .menu-list svg { width: 17px; height: 17px; color: var(--muted); flex: none; }
+details.menu .menu-list a:not(.btn):hover, details.menu .menu-list button:not(.btn):hover { background: var(--bg); text-decoration: none; }
+details.menu .menu-list :not(.btn) > svg, details.menu .menu-list a:not(.btn) svg { width: 17px; height: 17px; color: var(--muted); flex: none; }
 details.menu .menu-list small { display: block; font-size: .78rem; }
 details.menu .menu-list hr { border: 0; border-top: 1px solid var(--line); margin: 4px 0; }
 
@@ -180,6 +180,7 @@ details.data summary { cursor: pointer; color: var(--muted); font-size: .86rem; 
 input[type=range] { width: 100%; accent-color: var(--accent); }
 
 @media (max-width: 880px) {
+  html { scroll-padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
   .shell { display: block; }
   .side { display: none; }
   .tabbar { display: grid; grid-template-columns: repeat(5, 1fr); position: fixed; z-index: 30; left: 0; right: 0; bottom: 0;
@@ -244,3 +245,54 @@ table.breakdown tr.total td { border-bottom: 0; border-top: 2px solid var(--line
 .pane-tabs { margin-bottom: 16px; }
 [data-pane][hidden] { display: none !important; }
 .pane-tabs[hidden] { display: none; }
+
+/* --- entretien & usure --- */
+.back { display: inline-flex; align-items: center; gap: 4px; font-size: .86rem; font-weight: 600; color: var(--muted); margin-bottom: 6px; }
+.back svg { width: 14px; height: 14px; transform: rotate(90deg); }
+.card-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; padding: 16px 20px 12px; border-bottom: 1px solid var(--line); }
+.card-head h2 { margin: 0; }
+.grid.tight { gap: 12px; margin-bottom: 0; }
+details.menu .menu-list.pad { padding: 14px; min-width: 280px; }
+details.menu .menu-list.wide { width: min(560px, calc(100vw - 32px)); }
+.duelist { list-style: none; margin: 0; padding: 4px 8px 8px; }
+.duelist a { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 10px; color: var(--ink); }
+.duelist a:hover { background: var(--bg); text-decoration: none; }
+.duelist .badge { min-width: 82px; text-align: center; }
+.duelist .what { flex: 1; min-width: 0; }
+.duelist .what small { display: block; color: var(--muted); }
+.duelist svg { width: 16px; height: 16px; color: var(--muted); transform: rotate(-90deg); flex: none; }
+.vcard { display: flex; flex-direction: column; gap: 12px; height: 100%; }
+.vcard-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.vname { font-weight: 700; font-size: 1.05rem; color: var(--ink); }
+.odo { display: flex; justify-content: space-between; align-items: flex-end; gap: 8px; padding: 12px 14px; background: var(--bg); border-radius: 12px; }
+.odo small { display: block; }
+.odo-km { font-size: 1.35rem; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.odo .r { text-align: right; white-space: nowrap; } .odo .r b { font-variant-numeric: tabular-nums; }
+.mini-dues { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; flex: 1; }
+.mini-top { display: flex; justify-content: space-between; gap: 8px; font-size: .9rem; margin-bottom: 4px; }
+.vcard > .btn { align-self: flex-start; }
+.vcard > .btn svg { transform: rotate(-90deg); }
+.wear .meter { height: 6px; }
+.wear.ok .meter span { background: var(--green); } .wear.soon .meter span { background: #d97706; } .wear.late .meter span { background: var(--red); }
+.plan-list { list-style: none; margin: 0; padding: 0; }
+.plan-list > li { display: flex; align-items: flex-start; gap: 12px; padding: 14px 20px; border-bottom: 1px solid var(--line); }
+.plan-main { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.plan-main .wear { margin-top: 6px; max-width: 420px; }
+.plan-title { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.addline > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 8px; padding: 14px 20px; color: var(--accent); font-weight: 600; }
+.addline > summary::-webkit-details-marker { display: none; }
+.addline > summary svg { width: 16px; height: 16px; }
+.addline > form { padding: 0 20px 18px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.chip { display: inline-flex; margin: 0; cursor: pointer; font-weight: 500; }
+.chip input { position: absolute; opacity: 0; pointer-events: none; }
+.chip span { padding: 6px 12px; border: 1px solid var(--line-2); border-radius: 999px; font-size: .86rem; background: #fff; transition: background .12s, border-color .12s; }
+.chip input:checked + span { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.chip input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+details.card.fold > summary { cursor: pointer; }
+details.card.fold[open] > summary { margin-bottom: 12px; }
+@media (max-width: 880px) {
+  .plan-list > li, .card-head { padding-left: 16px; padding-right: 16px; }
+  .duelist .badge { min-width: 0; }
+  details.menu .menu-list.wide { position: fixed; left: 16px; right: 16px; top: auto; bottom: calc(76px + env(safe-area-inset-bottom)); width: auto; max-height: 70vh; overflow-y: auto; }
+}

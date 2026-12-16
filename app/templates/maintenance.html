@@ -1,0 +1,59 @@
+{% extends "base.html" %}{% from "_macros.html" import icon %}{% from "_maintenance.html" import wear, due_text %}
+{% block title %}Entretien · SharedFleet{% endblock %}
+{% block content %}
+{% set late = rows|sum(attribute="counts.late") %}{% set soon = rows|sum(attribute="counts.soon") %}
+{% set km_year = rows|sum(attribute="km_year") %}{% set cost_year = rows|sum(attribute="cost_year") %}
+<div class="head"><div><h1>Entretien & usure</h1><div class="sub">Kilométrage, échéances et carnet d'entretien de la flotte</div></div></div>
+
+{% if rows %}
+<div class="grid g4">
+  <div class="card kpi"><div class="label">En retard</div><div class="value {{ 'neg' if late }}">{{ late }}</div><div class="hint">point(s) d'entretien dépassé(s)</div></div>
+  <div class="card kpi"><div class="label">À prévoir</div><div class="value">{{ soon }}</div><div class="hint">dans les 30 jours ou presque à l'échéance</div></div>
+  <div class="card kpi"><div class="label">Kilomètres sur 12 mois</div><div class="value">{{ km_year|km }}</div><div class="hint">d'après les états des lieux et relevés</div></div>
+  <div class="card kpi"><div class="label">Coût d'entretien</div><div class="value">{{ cost_year|eur(0) }}</div>
+    <div class="hint">sur 12 mois{% if km_year > 500 %} · {{ (cost_year / km_year)|eur(3) }} HT / km{% endif %}</div></div>
+</div>
+
+{% if upcoming %}
+<div class="card flush">
+  <div class="card-head"><h2>À prévoir</h2><span class="muted">les plus urgents d'abord</span></div>
+  <ul class="duelist">{% for v, d in upcoming[:8] %}
+    <li><a href="/entretien/{{ v.id }}#plan">
+      <span class="badge {{ 'red' if d.status == 'late' else 'amber' }}">{{ d.label }}</span>
+      <span class="what"><b>{{ d.item.label }}</b><small>{{ v.name }} · {{ due_text(d, today) }}</small></span>
+      {{ icon("chevron") }}</a></li>{% endfor %}
+  </ul>
+</div>
+{% endif %}
+
+<div class="grid g3">{% for x in rows %}{% set v = x.vehicle %}
+  <div class="card vcard">
+    <div class="vcard-head">
+      <div><a class="vname" href="/entretien/{{ v.id }}">{{ v.name }}</a><br><span class="mono muted">{{ v.plate }}</span></div>
+      {% if x.status == "late" %}<span class="badge red">{{ x.counts.late }} en retard</span>
+      {% elif x.status == "soon" %}<span class="badge amber">{{ x.counts.soon }} à prévoir</span>
+      {% elif x.status == "ok" %}<span class="badge green">À jour</span>
+      {% elif x.status == "unknown" %}<span class="badge gray">À renseigner</span>{% endif %}
+    </div>
+    <div class="odo">
+      <div><span class="odo-km">{{ x.reading.km|km if x.reading else "— km" }}</span>
+        <small class="muted">{% if x.reading %}{{ x.reading.source }} · {{ x.reading.day|date }}{% else %}aucun relevé pour l'instant{% endif %}</small></div>
+      {% if x.km_month %}<div class="r"><b>{{ x.km_month|km }}</b><small class="muted">par mois</small></div>{% endif %}
+    </div>
+    {% if x.dues %}
+    <ul class="mini-dues">{% for d in x.dues[:3] %}
+      <li><div class="mini-top"><span>{{ d.item.label }}</span><small class="muted">{{ d.label if d.status in ("late", "unknown") else d.eta|until(today) if d.eta else "" }}</small></div>
+        {% if d.status != "unknown" %}{{ wear(d) }}{% endif %}</li>{% endfor %}
+    </ul>
+    <a class="btn small" href="/entretien/{{ v.id }}">Plan et carnet{{ icon("chevron") }}</a>
+    {% else %}
+    <p class="muted" style="margin-top:12px">Pas encore de plan d'entretien pour ce véhicule.</p>
+    {% if user.role != "viewer" %}<form method="post" action="/entretien/{{ v.id }}/plan-type"><button class="btn small primary">Appliquer le plan type utilitaire</button></form>{% endif %}
+    {% endif %}
+  </div>{% endfor %}
+</div>
+{% else %}
+<div class="card empty"><b>Aucun véhicule actif</b>Ajoutez vos véhicules pour suivre leur entretien.<br><br>
+  <a class="btn primary" href="/vehicules/nouveau">{{ icon("plus") }}Ajouter un véhicule</a></div>
+{% endif %}
+{% endblock %}

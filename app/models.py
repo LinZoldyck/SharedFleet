@@ -4,7 +4,8 @@ from __future__ import annotations
 from datetime import date, datetime
 from typing import Optional
 
-from sqlalchemy import JSON, Date, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint, cast, event, func, select
+from sqlalchemy import (JSON, Column, Date, DateTime, Float, ForeignKey, Integer, String, Table, Text, UniqueConstraint, cast, event,
+                        func, select)
 from sqlalchemy.orm import Mapped, mapped_column, object_session, relationship
 
 from .db import Base
@@ -409,6 +410,68 @@ class Expense(Base):
     label: Mapped[str] = mapped_column(String(200), default="")
     amount: Mapped[float] = mapped_column(Float)  # HT
     vehicle: Mapped[Optional[Vehicle]] = relationship()
+
+
+# --- entretien ---
+maintenance_record_items = Table(
+    "maintenance_record_items", Base.metadata,
+    Column("record_id", ForeignKey("maintenance_records.id", ondelete="CASCADE"), primary_key=True),
+    Column("item_id", ForeignKey("maintenance_items.id", ondelete="CASCADE"), primary_key=True),
+)
+
+
+class MaintenanceItem(Base):
+    """Point du plan d'entretien d'un véhicule (vidange, plaquettes…) : à refaire tous les X km et/ou tous les Y mois."""
+
+    __tablename__ = "maintenance_items"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    org_id: Mapped[int] = mapped_column(ForeignKey("organizations.id"), index=True)
+    vehicle_id: Mapped[int] = mapped_column(ForeignKey("vehicles.id"), index=True)
+    label: Mapped[str] = mapped_column(String(100))
+    interval_km: Mapped[Optional[int]] = mapped_column(Integer)
+    interval_months: Mapped[Optional[int]] = mapped_column(Integer)
+    # Dernière fois connue, quand elle n'est pas (encore) dans le carnet : point de départ du calcul d'usure
+    base_km: Mapped[Optional[int]] = mapped_column(Integer)
+    base_on: Mapped[Optional[date]] = mapped_column(Date)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+    records: Mapped[list["MaintenanceRecord"]] = relationship(secondary=maintenance_record_items, back_populates="items",
+                                                              passive_deletes=True)
+
+
+class MaintenanceRecord(Base):
+    """Intervention du carnet d'entretien (garage ou soi-même), qui peut couvrir plusieurs points du plan."""
+
+    __tablename__ = "maintenance_records"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    org_id: Mapped[int] = mapped_column(ForeignKey("organizations.id"), index=True)
+    vehicle_id: Mapped[int] = mapped_column(ForeignKey("vehicles.id"), index=True)
+    done_on: Mapped[date] = mapped_column(Date)
+    mileage: Mapped[Optional[int]] = mapped_column(Integer)
+    title: Mapped[str] = mapped_column(String(200), default="")  # intervention hors plan (réparation, pare-brise…)
+    garage: Mapped[str] = mapped_column(String(120), default="")
+    cost_ht: Mapped[float] = mapped_column(Float, default=0)
+    notes: Mapped[str] = mapped_column(Text, default="")
+    # Coût reporté dans « Coûts » (pilotage) ; supprimer ce coût ne supprime pas l'intervention
+    expense_id: Mapped[Optional[int]] = mapped_column(ForeignKey("expenses.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+    items: Mapped[list[MaintenanceItem]] = relationship(secondary=maintenance_record_items, back_populates="records",
+                                                        order_by="MaintenanceItem.id", passive_deletes=True)
+
+    @property
+    def summary(self) -> str:
+        return ", ".join([i.label for i in self.items] + ([self.title] if self.title else [])) or "Intervention"
+
+
+class OdometerReading(Base):
+    """Relevé de compteur saisi à la main (en plus des états des lieux et du carnet)."""
+
+    __tablename__ = "odometer_readings"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    org_id: Mapped[int] = mapped_column(ForeignKey("organizations.id"), index=True)
+    vehicle_id: Mapped[int] = mapped_column(ForeignKey("vehicles.id"), index=True)
+    read_on: Mapped[date] = mapped_column(Date)
+    mileage: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
 
 
 class EventLog(Base):

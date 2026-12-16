@@ -46,7 +46,21 @@ def liters(value) -> str:
     return f"{value:.1f}".replace(".", ",") + " L"
 
 
-templates.env.filters.update(eur=eur, dt=fdt, date=fdate, liters=liters)
+def km(value) -> str:
+    return f"{round(value):,} km".replace(",", "\u202f") if value is not None else "—"
+
+
+def until(day, today=None) -> str:
+    """Délai lisible jusqu'à une date : « dans 3 mois », « dans 12 jours », « dépassé de 5 jours »."""
+    if not day:
+        return "—"
+    days = (day - (today or now().date())).days
+    span = abs(days)
+    text = f"{span} jour{'s' if span > 1 else ''}" if span < 60 else f"{round(span / 30.44)} mois"
+    return "aujourd'hui" if days == 0 else f"dans {text}" if days > 0 else f"dépassé de {text}"
+
+
+templates.env.filters.update(eur=eur, dt=fdt, date=fdate, liters=liters, km=km, until=until)
 STATIC_DIR = Path(__file__).parent / "static"
 
 
