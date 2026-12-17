@@ -1,5 +1,9 @@
-sahloue.duckdns.org {
-    redir /.well-known/carddav /remote.php/dav 301
-    redir /.well-known/caldav /remote.php/dav 301
+sharedfleet.sahloue.fr {
     reverse_proxy sharedfleet:8000
 }
+
+sahloue.duckdns.org {
+    redir https://sharedfleet.sahloue.fr{uri} permanent
+}
+
+
